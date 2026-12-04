@@ -1,0 +1,14 @@
+services:
+  - type: static
+    name: Mynotes
+    rootDir: frontend
+    buildCommand: node scripts/build-frontend.js
+    staticPublishPath: frontend
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: MYNOTES_API_URL
+        value: https://mynotes-5jj4.onrender.com
+

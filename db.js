@@ -7,7 +7,7 @@ require('dotenv').config();
 const DATA_FILE = path.join(__dirname, 'data.json');
 
 // MongoDB Atlas Configuration
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb+srv://versecolor7_db_user:u0TH6OZ82JaN2CjP@cluster0.eqrknzb.mongodb.net/mynotes?retryWrites=true&w=majority';
+const MONGODB_URI = process.env.MONGODB_URI || '';
 let mongoConnected = false;
 
 // User Mongoose Schema with Role-Based Access Control
@@ -129,6 +129,7 @@ const TaxonomyModel = mongoose.models.Taxonomy || mongoose.model('Taxonomy', tax
 // Initialize Mongoose connection
 async function connectMongoDB() {
     if (mongoConnected) return true;
+    if (!MONGODB_URI) return false;
     try {
         await mongoose.connect(MONGODB_URI, {
             serverSelectionTimeoutMS: 5000
@@ -209,7 +210,7 @@ const db = {
             return true;
         }
         console.log('ℹ️ Using local JSON database (data.json)');
-        return true;
+        return false;
     },
 
     // User Operations with Role-Based Access Control
@@ -832,3 +833,4 @@ module.exports = {
     ReportModel,
     TaxonomyModel
 };
+

@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MyNotes — Universal Academic Notes Platform (Class 1-12 & Engineering)</title>
+    
+    <!-- SEO & Social Meta Tags -->
+    <meta name="description" content="MyNotes is a universal student platform for uploading, sharing, previewing and downloading notes for Class 1 to 12, Diploma, and 35+ Engineering Branches.">
+    <meta name="keywords" content="notes, student notes, class 1 to 12 notes, engineering notes, cse notes, polytechnic notes, study material, university notes, exam preparation, download notes, share notes">
+    <meta property="og:title" content="MyNotes — Universal Student Notes Sharing Platform">
+    <meta property="og:description" content="Upload, preview, share and download academic notes for Class 1-12, Diploma, and 35+ Engineering branches.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://mynotes-web.onrender.com/">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="MyNotes — Universal Student Notes Sharing Platform">
+    <meta name="twitter:description" content="Upload, preview, share and download academic notes for Class 1-12, Diploma, and 35+ Engineering branches.">
+    
+    <!-- FontAwesome Icons & Custom Styling -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="./style.css">
+    
+</head>
+
+<body>
+    <!-- App Loader Screen -->
+    <div class="loader" id="loader" aria-live="polite">
+        <div class="loader-spinner-wrapper">
+            <div class="loader-spinner"></div>
+        </div>
+        <p>Loading MyNotes Universal Platform...</p>
+    </div>
+
+    <!-- Live Connection / Network Indicator -->
+    <div class="connection-status" id="connectionStatus">
+        <i class="fas fa-wifi"></i>
+        <span id="connectionText">Checking connection...</span>
+    </div>
+
+    <!-- Login / Authentication Container -->
+    <div class="login-container" id="loginContainer">
+        <div class="login-form glass-card" id="loginFormContainer">
+            <div class="brand-header">
+                <i class="fas fa-graduation-cap brand-logo-icon"></i>
+                <h2>MyNotes Platform</h2>
+                <p class="brand-subtitle">Universal Academic Notes Portal (Class 1-12 & Engineering)</p>
+            </div>
+
+            <form id="loginForm">
+                <div class="form-group">
+                    <label for="username"><i class="fas fa-user"></i> Username or Email</label>
+                    <input type="text" id="username" class="form-control" placeholder="Enter username or email" required autocomplete="username">
+                </div>
+                <div class="form-group">
+                    <label for="password"><i class="fas fa-lock"></i> Password</label>
+                    <input type="password" id="password" class="form-control" placeholder="Enter password" required autocomplete="current-password">
+                </div>
+                <button type="submit" class="btn btn-primary btn-block">
+                    <i class="fas fa-sign-in-alt"></i> Login to MyNotes
+                </button>
+            </form>
+
+            <div class="guest-access-bar" style="margin-top: 16px;">
+                <button type="button" id="guestBtn" class="btn btn-outline btn-block">
+                    <i class="fas fa-globe"></i> Browse Notes as Guest Student
+                </button>
+            </div>
+
+            <div class="register-link">
+                Don't have an account? <a href="#" id="registerLink">Create Account</a>
+            </div>
+        </div>
+
+        <!-- Registration Form -->
+        <div class="register-form glass-card" id="registerFormContainer" style="display: none;">
+            <div class="brand-header">
+                <i class="fas fa-user-plus brand-logo-icon"></i>
+                <h2>Join MyNotes</h2>
+                <p class="brand-subtitle">Share study materials with students worldwide</p>
+            </div>
+
+            <div class="profile-upload">
+                <div class="profile-image-container">
+                    <div class="profile-placeholder" id="profilePlaceholder">
+                        <i class="fas fa-user"></i>
+                    </div>
+                    <img id="profileImage" style="display: none;" alt="Profile preview">
+                </div>
+                <input type="file" id="profileImageInput" accept="image/*" style="display: none;">
+                <button type="button" class="profile-upload-btn" id="profileUploadBtn">
+                    <i class="fas fa-camera"></i> Upload Photo
+                </button>
+            </div>
+
+            <form id="registerForm">
+                <div class="form-group">
+                    <label for="regUsername">Username</label>
+                    <input type="text" id="regUsername" class="form-control" placeholder="Choose a username" required autocomplete="username">
+                </div>
+                <div class="form-group">
+                    <label for="regEmail">Email Address</label>
+                    <input type="email" id="regEmail" class="form-control" placeholder="Enter your email" required autocomplete="email">
+                </div>
+                <div class="form-group">
+                    <label for="regPassword">Password</label>
+                    <input type="password" id="regPassword" class="form-control" placeholder="Create a password" required minlength="6" autocomplete="new-password">
+                </div>
+                <div class="form-group">
+                    <label for="regConfirmPassword">Confirm Password</label>
+                    <input type="password" id="regConfirmPassword" class="form-control" placeholder="Confirm password" required autocomplete="new-password">
+                </div>
+                <button type="submit" class="btn btn-primary btn-block">
+                    <i class="fas fa-user-check"></i> Register Account
+                </button>
+            </form>
+
+            <div class="login-link">
+                Already registered? <a href="#" id="loginLink">Login here</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Student Notes Application Container -->
+    <div class="app-container" id="appContainer">
+        <div class="container">
+            <!-- App Header -->
+            <header class="app-header glass-card">
+                <a href="#" class="logo" id="appLogoBtn">
+                    <div class="logo-icon-bg">
+                        <i class="fas fa-book-open"></i>
+                    </div>
+                    <div class="logo-text">
+                        <span class="logo-title">MyNotes</span>
+                        <span class="logo-subtitle">Universal Notes Platform</span>
+                    </div>
+                </a>
+                
+                <div class="user-info">
+                    <div class="user-avatar" id="userAvatarContainer">
+                        <div class="profile-placeholder" id="headerProfilePlaceholder">
+                            <i class="fas fa-user"></i>
+                        </div>
+                        <img id="headerProfileImage" alt="User Avatar" style="display: none;">
+                    </div>
+
+                    <div class="user-details">
+                        <div class="user-name" id="userName">Student</div>
+                        <div class="user-email" id="userEmail">student@mynotes.edu</div>
+                    </div>
+
+                    <div class="header-actions">
+                        <button class="btn btn-primary" id="headerUploadBtn" title="Upload Notes & Study Material">
+                            <i class="fas fa-cloud-upload-alt"></i> <span class="hide-mobile">Upload Notes</span>
+                        </button>
+                        <button class="btn btn-outline" id="contactBtn" title="Support & Feedback">
+                            <i class="fas fa-envelope"></i> <span class="hide-mobile">Contact</span>
+                        </button>
+                        <button class="btn btn-theme" id="themeToggle" title="Toggle Light/Dark Theme">
+                            <i class="fas fa-moon" id="themeIcon"></i>
+                        </button>
+                        <button class="btn btn-danger-outline" id="logoutBtn">
+                            <i class="fas fa-sign-out-alt"></i> <span class="hide-mobile">Logout</span>
+                        </button>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Navigation Tabs Bar -->
+            <nav class="main-nav-tabs glass-card">
+                <button class="nav-tab-btn active" id="tabAllNotes" data-view="feed">
+                    <i class="fas fa-layer-group"></i> All Notes
+                </button>
+                <button class="nav-tab-btn" id="tabSchoolNotes" data-view="school">
+                    <i class="fas fa-school"></i> School (Class 1-12)
+                </button>
+                <button class="nav-tab-btn" id="tabEngineeringNotes" data-view="engineering">
+                    <i class="fas fa-microchip"></i> Engineering & Diploma
+                </button>
+                <button class="nav-tab-btn" id="tabExploreSubjects" data-view="subjects">
+                    <i class="fas fa-book"></i> Explore Subjects
+                </button>
+                <button class="nav-tab-btn" id="tabArticles" data-view="articles">
+                    <i class="fas fa-newspaper"></i> Articles
+                </button>
+                <button class="nav-tab-btn" id="tabCurrentAffairs" data-view="current-affairs">
+                    <i class="fas fa-globe-americas"></i> Current Affairs
+                </button>
+                <button class="nav-tab-btn" id="tabSavedNotes" data-view="saved">
+                    <i class="fas fa-bookmark"></i> Saved Notes (<span id="savedCount">0</span>)
+                </button>
+                <button class="nav-tab-btn" id="tabAdminPortal" data-view="admin" style="display: none;">
+                    <i class="fas fa-user-shield"></i> Admin Dashboard
+                </button>
+                <button class="nav-tab-btn nav-tab-upload" id="tabUploadNotes" data-view="upload">
+                    <i class="fas fa-cloud-upload-alt"></i> Upload Notes
+                </button>
+            </nav>
+
+            <!-- Dynamic Upload Section (Hidden by default, shown on upload view switch) -->
+            <section class="upload-section glass-card" id="uploadSection" style="display: none;">
+                <div class="section-title">
+                    <i class="fas fa-cloud-upload-alt"></i>
+                    <h3>Upload Notes & Academic Study Material</h3>
+                </div>
+
+                <div class="upload-form-grid">
+                    <!-- Education Level Selector -->
+                    <div class="form-group">
+                        <label for="educationLevel"><i class="fas fa-graduation-cap"></i> Education Level *</label>
+                        <select id="educationLevel" class="form-control">
+                            <option value="Engineering" selected>Engineering (B.Tech / B.E.)</option>
+                            <option value="Diploma">Diploma / Polytechnic</option>
+                            <option value="School">School (Class 1 to Class 12)</option>
+                            <option value="Class 1">Class 1</option>
+                            <option value="Class 2">Class 2</option>
+                            <option value="Class 3">Class 3</option>
+                            <option value="Class 4">Class 4</option>
+                            <option value="Class 5">Class 5</option>
+                            <option value="Class 6">Class 6</option>
+                            <option value="Class 7">Class 7</option>
+                            <option value="Class 8">Class 8</option>
+                            <option value="Class 9">Class 9</option>
+                            <option value="Class 10">Class 10</option>
+                            <option value="Class 11">Class 11</option>
+                            <option value="Class 12">Class 12</option>
+                            <option value="Postgraduate">Postgraduate (M.Tech / MCA / M.Sc)</option>
+                            <option value="Other">Other Academic Program</option>
+                        </select>
+                    </div>
+
+                    <!-- School Class Level Group (Conditional) -->
+                    <div class="form-group" id="classLevelGroup" style="display: none;">
+                        <label for="classLevel"><i class="fas fa-child"></i> School Class *</label>
+                        <select id="classLevel" class="form-control">
+                            <option value="Class 10" selected>Class 10</option>
+                            <option value="Class 1">Class 1</option>
+                            <option value="Class 2">Class 2</option>
+                            <option value="Class 3">Class 3</option>
+                            <option value="Class 4">Class 4</option>
+                            <option value="Class 5">Class 5</option>
+                            <option value="Class 6">Class 6</option>
+                            <option value="Class 7">Class 7</option>
+                            <option value="Class 8">Class 8</option>
+                            <option value="Class 9">Class 9</option>
+                            <option value="Class 11">Class 11</option>
+                            <option value="Class 12">Class 12</option>
+                        </select>
+                    </div>
+
+                    <!-- Stream Group (Class 11-12) -->
+                    <div class="form-group" id="streamGroup" style="display: none;">
+                        <label for="streamSelect"><i class="fas fa-atom"></i> Academic Stream</label>
+                        <select id="streamSelect" class="form-control">
+                            <option value="Science">Science (PCM / PCB)</option>
+                            <option value="Commerce">Commerce</option>
+                            <option value="Arts/Humanities">Arts / Humanities</option>
+                            <option value="N/A">General</option>
+                        </select>
+                    </div>
+
+                    <!-- Branch Selector (35+ Engineering & Diploma Branches) -->
+                    <div class="form-group" id="branchGroup">
+                        <label for="branchSelect"><i class="fas fa-code-branch"></i> Engineering / Diploma Branch *</label>
+                        <select id="branchSelect" class="form-control">
+                            <option value="Computer Science Engineering">Computer Science Engineering (CSE)</option>
+                            <option value="Information Technology">Information Technology (IT)</option>
+                            <option value="Artificial Intelligence">Artificial Intelligence (AI)</option>
+                            <option value="Artificial Intelligence & Machine Learning">AI & Machine Learning (AI/ML)</option>
+                            <option value="Data Science">Data Science</option>
+                            <option value="Cyber Security">Cyber Security</option>
+                            <option value="Software Engineering">Software Engineering</option>
+                            <option value="Electronics & Communication Engineering">Electronics & Communication (ECE)</option>
+                            <option value="Electrical Engineering">Electrical Engineering (EE/EEE)</option>
+                            <option value="Mechanical Engineering">Mechanical Engineering (ME)</option>
+                            <option value="Civil Engineering">Civil Engineering (CE)</option>
+                            <option value="Chemical Engineering">Chemical Engineering</option>
+                            <option value="Automobile Engineering">Automobile Engineering</option>
+                            <option value="Aerospace Engineering">Aerospace Engineering</option>
+                            <option value="Aeronautical Engineering">Aeronautical Engineering</option>
+                            <option value="Biomedical Engineering">Biomedical Engineering</option>
+                            <option value="Biotechnology Engineering">Biotechnology Engineering</option>
+                            <option value="Robotics Engineering">Robotics & Mechatronics</option>
+                            <option value="Environmental Engineering">Environmental Engineering</option>
+                            <option value="Mining Engineering">Mining Engineering</option>
+                            <option value="Petroleum Engineering">Petroleum Engineering</option>
+                            <option value="Agricultural Engineering">Agricultural Engineering</option>
+                            <option value="Food Technology">Food Technology</option>
+                            <option value="Textile Engineering">Textile Engineering</option>
+                            <option value="Metallurgical Engineering">Metallurgical & Materials</option>
+                            <option value="Marine Engineering">Marine Engineering</option>
+                            <option value="Telecommunication Engineering">Telecommunication Engineering</option>
+                            <option value="Power Engineering">Power Engineering</option>
+                            <option value="Structural Engineering">Structural Engineering</option>
+                            <option value="Other Branch">+ Add Custom Branch...</option>
+                        </select>
+                    </div>
+
+                    <!-- Custom Branch Input -->
+                    <div class="form-group" id="customBranchGroup" style="display: none;">
+                        <label for="customBranchInput"><i class="fas fa-plus-circle"></i> Custom Branch Name *</label>
+                        <input type="text" id="customBranchInput" class="form-control" placeholder="Enter branch name (e.g. Mechatronics)">
+                    </div>
+
+                    <!-- Year & Semester Group -->
+                    <div class="form-group" id="yearSemesterGroup">
+                        <div style="display: flex; gap: 10px;">
+                            <div style="flex: 1;">
+                                <label for="noteYear"><i class="fas fa-calendar-alt"></i> Year</label>
+                                <select id="noteYear" class="form-control">
+                                    <option value="1st Year">1st Year</option>
+                                    <option value="2nd Year">2nd Year</option>
+                                    <option value="3rd Year">3rd Year</option>
+                                    <option value="4th Year">4th Year</option>
+                                    <option value="N/A">N/A</option>
+                                </select>
+                            </div>
+                            <div style="flex: 1;">
+                                <label for="noteSemester"><i class="fas fa-layer-group"></i> Semester *</label>
+                                <select id="noteSemester" class="form-control">
+                                    <option value="Sem 1">Semester 1</option>
+                                    <option value="Sem 2">Semester 2</option>
+                                    <option value="Sem 3">Semester 3</option>
+                                    <option value="Sem 4">Semester 4</option>
+                                    <option value="Sem 5">Semester 5</option>
+                                    <option value="Sem 6">Semester 6</option>
+                                    <option value="Sem 7">Semester 7</option>
+                                    <option value="Sem 8">Semester 8</option>
+                                    <option value="All Semesters">All Semesters</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Dynamic Subject Selector -->
+                    <div class="form-group">
+                        <label for="noteSubject"><i class="fas fa-book"></i> Subject *</label>
+                        <select id="noteSubject" class="form-control">
+                            <!-- Populated dynamically by script.js based on Education Level & Branch -->
+                        </select>
+                    </div>
+
+                    <!-- Custom Subject Input -->
+                    <div class="form-group" id="customSubjectGroup" style="display: none;">
+                        <label for="customSubjectInput"><i class="fas fa-plus-circle"></i> Custom Subject Name *</label>
+                        <input type="text" id="customSubjectInput" class="form-control" placeholder="Enter subject name">
+                    </div>
+
+                    <!-- Category Selector -->
+                    <div class="form-group">
+                        <label for="noteCategory"><i class="fas fa-tags"></i> Note Category *</label>
+                        <select id="noteCategory" class="form-control">
+                            <option value="Class Notes">Class Notes / Lecture Notes</option>
+                            <option value="Handwritten Notes">Handwritten Notes</option>
+                            <option value="Question Papers">Question Papers (PYQs)</option>
+                            <option value="Solved Papers">Solved Question Papers</option>
+                            <option value="Assignments">Assignments / Homework</option>
+                            <option value="Important Questions">Important Questions</option>
+                            <option value="Lab Manuals">Lab Manuals / Practical Files</option>
+                            <option value="Formula Sheets">Formula Sheets & Cheat Sheets</option>
+                            <option value="Revision Notes">Short / Revision Notes</option>
+                            <option value="Projects">Projects & Lab Records</option>
+                            <option value="Reference Material">Reference Material & E-books</option>
+                            <option value="Other">Other Material</option>
+                        </select>
+                    </div>
+
+                    <!-- Note Title -->
+                    <div class="form-group">
+                        <label for="noteTitle"><i class="fas fa-heading"></i> Document Title *</label>
+                        <input type="text" id="noteTitle" class="form-control" placeholder="e.g. Data Structures Unit 3 Complete Notes" required>
+                    </div>
+                </div>
+
+                <div class="upload-form-grid" style="margin-top: 15px;">
+                    <div class="form-group">
+                        <label for="noteTags"><i class="fas fa-hashtag"></i> Tags (Comma Separated)</label>
+                        <input type="text" id="noteTags" class="form-control" placeholder="e.g. Trees, Graphs, Unit 3, Exam Notes">
+                    </div>
+                    <div class="form-group">
+                        <label for="academicYear"><i class="fas fa-university"></i> Academic Year</label>
+                        <input type="text" id="academicYear" class="form-control" value="2025-2026" placeholder="2025-2026">
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-top: 15px;">
+                    <label for="noteDescription"><i class="fas fa-align-left"></i> Description / Topic Summary</label>
+                    <textarea id="noteDescription" class="form-control" rows="2" placeholder="Briefly describe what topics, formulas, or units are covered in this note document..."></textarea>
+                </div>
+
+                <!-- Drag and Drop Dropzone -->
+                <div class="upload-area" id="uploadArea">
+                    <i class="fas fa-file-upload upload-icon-pulse"></i>
+                    <h4>Drag & Drop Notes Files Here</h4>
+                    <p>Supported: <strong>PDF, DOC, DOCX, TXT, PPT, PPTX, XLS, XLSX, JPG, PNG, WEBP</strong> (Max 50MB)</p>
+                    <button type="button" class="btn btn-primary upload-trigger-btn">
+                        <i class="fas fa-plus"></i> Select Files
+                    </button>
+                    <input type="file" id="fileInput" multiple accept=".pdf,.doc,.docx,.txt,.ppt,.pptx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,image/*,application/pdf,text/plain" style="display: none;">
+                </div>
+
+                <!-- Selected Files Pending Upload Badge Bar -->
+                <div id="selectedFilesBar" class="selected-files-bar" style="display: none;">
+                    <div class="selected-files-count" id="selectedFilesCount">0 files selected</div>
+                    <button type="button" class="btn btn-success" id="startUploadBtn">
+                        <i class="fas fa-cloud-upload-alt"></i> Upload Notes Now
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="cancelSelectionBtn">
+                        Cancel
+                    </button>
+                </div>
+
+                <!-- Upload Progress -->
+                <div class="progress-container" id="progressContainer" style="display: none;">
+                    <div class="progress-bar">
+                        <div class="progress" id="progressBar"></div>
+                    </div>
+                    <p id="progressText" style="text-align: center; margin-top: 8px; font-weight: 600;">Uploading notes to Cloud Storage...</p>
+                </div>
+            </section>
+
+            <!-- Search, Multi-Criteria Filter & Discovery Bar -->
+            <section class="search-filter-section glass-card">
+                <div class="search-bar-row">
+                    <div class="search-box">
+                        <i class="fas fa-search"></i>
+                        <input type="text" id="searchInput" placeholder="Search notes by title, subject, branch, class, topic, filename...">
+                    </div>
+                </div>
+
+                <!-- File Type Filter Buttons -->
+                <div class="filter-controls-row">
+                    <div class="filter-buttons" id="typeFilterButtons">
+                        <button class="filter-btn active" data-filter="all"><i class="fas fa-th-large"></i> All Formats</button>
+                        <button class="filter-btn" data-filter="pdf"><i class="fas fa-file-pdf"></i> PDF</button>
+                        <button class="filter-btn" data-filter="doc"><i class="fas fa-file-word"></i> Documents</button>
+                        <button class="filter-btn" data-filter="img"><i class="fas fa-file-image"></i> Images</button>
+                        <button class="filter-btn" data-filter="ppt"><i class="fas fa-file-powerpoint"></i> Presentations</button>
+                        <button class="filter-btn" data-filter="xls"><i class="fas fa-file-excel"></i> Spreadsheets</button>
+                    </div>
+
+                    <div class="dropdown-filters">
+                        <!-- Education Level Filter -->
+                        <select id="filterEducationLevel" class="filter-dropdown">
+                            <option value="all">All Education Levels</option>
+                            <option value="Engineering">Engineering</option>
+                            <option value="Diploma">Diploma / Polytechnic</option>
+                            <option value="School">School (Class 1-12)</option>
+                            <option value="Class 10">Class 10</option>
+                            <option value="Class 12">Class 12</option>
+                            <option value="Postgraduate">Postgraduate</option>
+                        </select>
+
+                        <!-- Branch Filter -->
+                        <select id="filterBranch" class="filter-dropdown">
+                            <option value="all">All Branches</option>
+                            <option value="Computer Science Engineering">CSE</option>
+                            <option value="Information Technology">IT</option>
+                            <option value="Artificial Intelligence & Machine Learning">AI/ML</option>
+                            <option value="Data Science">Data Science</option>
+                            <option value="Cyber Security">Cyber Security</option>
+                            <option value="Electronics & Communication Engineering">ECE</option>
+                            <option value="Electrical Engineering">EE/EEE</option>
+                            <option value="Mechanical Engineering">Mechanical</option>
+                            <option value="Civil Engineering">Civil</option>
+                        </select>
+
+                        <!-- Semester Filter -->
+                        <select id="filterSemester" class="filter-dropdown">
+                            <option value="all">All Semesters</option>
+                            <option value="Sem 1">Sem 1</option>
+                            <option value="Sem 2">Sem 2</option>
+                            <option value="Sem 3">Sem 3</option>
+                            <option value="Sem 4">Sem 4</option>
+                            <option value="Sem 5">Sem 5</option>
+                            <option value="Sem 6">Sem 6</option>
+                            <option value="Sem 7">Sem 7</option>
+                            <option value="Sem 8">Sem 8</option>
+                        </select>
+
+                        <!-- Category Filter -->
+                        <select id="filterCategory" class="filter-dropdown">
+                            <option value="all">All Categories</option>
+                            <option value="Class Notes">Class Notes</option>
+                            <option value="Handwritten Notes">Handwritten Notes</option>
+                            <option value="Question Papers">Question Papers (PYQs)</option>
+                            <option value="Solved Papers">Solved Papers</option>
+                            <option value="Assignments">Assignments</option>
+                            <option value="Lab Manuals">Lab Manuals</option>
+                            <option value="Formula Sheets">Formula Sheets</option>
+                        </select>
+
+                        <!-- Sort By -->
+                        <select id="sortBySelect" class="filter-dropdown">
+                            <option value="newest">Newest First</option>
+                            <option value="downloads">Most Downloaded</option>
+                            <option value="title">Title (A-Z)</option>
+                            <option value="oldest">Oldest First</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Active Filter Chips Bar -->
+                <div class="active-filter-chips-bar" id="activeFilterChipsBar" style="display: none;">
+                    <span class="chips-label"><i class="fas fa-filter"></i> Active Filters:</span>
+                    <div class="chips-container" id="chipsContainer"></div>
+                    <button type="button" class="btn btn-secondary btn-sm" id="clearAllFiltersBtn">
+                        <i class="fas fa-times-circle"></i> Clear All
+                    </button>
+                </div>
+            </section>
+
+            <!-- Feed View / Main Grid Container -->
+            <section class="files-container" id="feedViewContainer">
+                <!-- Universal Knowledge Archive Banner (Inspired by Archive.org) -->
+                <div class="glass-card archive-banner" style="background: linear-gradient(135deg, rgba(79, 70, 229, 0.08) 0%, rgba(6, 182, 212, 0.08) 100%); border-left: 5px solid var(--primary); padding: 18px 24px; margin-bottom: 24px;">
+                    <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+                        <div style="font-size: 32px; color: var(--primary);"><i class="fas fa-university"></i></div>
+                        <div style="flex: 1;">
+                            <h3 style="font-size: 18px; font-weight: 800; color: var(--text-primary); margin-bottom: 4px;">
+                                Universal Academic Knowledge Library & Digital Archive
+                            </h3>
+                            <p style="font-size: 13px; color: var(--text-secondary); line-height: 1.5;">
+                                Providing <strong>universal access to all academic knowledge</strong>, lecture notes, PYQs, and study guides for Class 1 to 12, Polytechnic, and 35+ Engineering Branches.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section-header-flex">
+                    <div class="section-title-flex">
+                        <h2><i class="fas fa-folder-open"></i> Academic Notes Library</h2>
+                        <span class="notes-count-badge" id="notesCountBadge"><span id="notesCount">0</span> Notes</span>
+                    </div>
+                    <div class="view-mode-badge" id="activeViewBadge">
+                        <i class="fas fa-globe"></i> Universal Feed
+                    </div>
+                </div>
+
+                <div class="files-grid" id="filesGrid">
+                    <!-- Note Cards dynamically rendered here -->
+                </div>
+            </section>
+
+            <!-- Directory Views (School, Engineering, Subjects, Saved) -->
+            <section class="directory-container glass-card" id="schoolDirectoryView" style="display: none;">
+                <div class="directory-header">
+                    <h2><i class="fas fa-school"></i> School Notes Directory (Class 1 to Class 12)</h2>
+                    <p>Browse curriculum notes and study material organized by school class and subjects.</p>
+                </div>
+                <div class="class-cards-grid" id="schoolClassCardsGrid">
+                    <!-- School Class cards generated dynamically -->
+                </div>
+            </section>
+
+            <section class="directory-container glass-card" id="engineeringDirectoryView" style="display: none;">
+                <div class="directory-header">
+                    <h2><i class="fas fa-microchip"></i> Engineering & Diploma Branch Directory</h2>
+                    <p>Select your branch to view semester-wise subjects and notes (Sem 1 to Sem 8).</p>
+                </div>
+                <div class="branch-cards-grid" id="engineeringBranchCardsGrid">
+                    <!-- Engineering Branch cards generated dynamically -->
+                </div>
+            </section>
+
+            <section class="directory-container glass-card" id="subjectsDirectoryView" style="display: none;">
+                <div class="directory-header">
+                    <h2><i class="fas fa-book-reader"></i> Explore All Subjects Index</h2>
+                    <p>Complete subject catalog across Engineering, Diploma, and School education levels.</p>
+                </div>
+                <div class="subjects-grid" id="subjectsCatalogGrid">
+                    <!-- Subject index cards generated dynamically -->
+                </div>
+            </section>
+
+            <!-- Articles / Blog View Container -->
+            <section class="directory-container glass-card" id="articlesViewContainer" style="display: none;">
+                <div class="directory-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                    <div>
+                        <h2><i class="fas fa-newspaper"></i> Academic Articles & Exam Preparation Guides</h2>
+                        <p>Read expert study tips, exam strategies, and educational guides.</p>
+                    </div>
+                    <button class="btn btn-primary" id="createArticleBtn" style="display: none;">
+                        <i class="fas fa-plus"></i> Write Article
+                    </button>
+                </div>
+                <div class="articles-grid" id="articlesGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; margin-top: 20px;">
+                    <!-- Articles rendered dynamically -->
+                </div>
+                <div id="articleSingleContainer" style="display: none; margin-top: 20px;">
+                    <!-- Single article details -->
+                </div>
+            </section>
+
+            <!-- Current Affairs & Daily Exam News Container -->
+            <section class="directory-container glass-card" id="currentAffairsViewContainer" style="display: none;">
+                <div class="directory-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                    <div>
+                        <h2><i class="fas fa-globe-americas"></i> Current Affairs & Daily Exam News</h2>
+                        <p>Stay updated with latest news tagged with exam relevance (UPSC, GATE, SSC, Banking).</p>
+                    </div>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <select id="newsCategoryFilter" class="form-control" style="width: auto;">
+                            <option value="all">All Categories</option>
+                            <option value="education">Education</option>
+                            <option value="technology">Technology</option>
+                            <option value="science">Science</option>
+                            <option value="general">General</option>
+                        </select>
+                        <button class="btn btn-outline" id="refreshNewsBtn"><i class="fas fa-sync"></i> Refresh</button>
+                    </div>
+                </div>
+                <div class="news-grid" id="newsGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; margin-top: 20px;">
+                    <!-- News cards rendered dynamically -->
+                </div>
+            </section>
+
+            <!-- Admin Login View Container -->
+            <section class="directory-container glass-card" id="adminLoginViewContainer" style="display: none; max-width: 500px; margin: 40px auto;">
+                <div class="brand-header" style="text-align: center; margin-bottom: 20px;">
+                    <i class="fas fa-user-shield brand-logo-icon" style="font-size: 40px; color: var(--primary);"></i>
+                    <h2 style="margin-top: 10px;">Admin Portal Login</h2>
+                    <p class="brand-subtitle">Restricted Access for MyNotes Administrators</p>
+                </div>
+
+                <form id="adminLoginForm">
+                    <div class="form-group">
+                        <label for="adminUsername"><i class="fas fa-user"></i> Admin Username / Email</label>
+                        <input type="text" id="adminUsername" class="form-control" placeholder="Enter admin username or email" required autocomplete="username">
+                    </div>
+                    <div class="form-group">
+                        <label for="adminPassword"><i class="fas fa-lock"></i> Admin Password</label>
+                        <input type="password" id="adminPassword" class="form-control" placeholder="Enter admin password" required autocomplete="current-password">
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block">
+                        <i class="fas fa-key"></i> Authenticate Admin
+                    </button>
+                </form>
+            </section>
+
+            <!-- Admin Dashboard View Container -->
+            <section class="directory-container glass-card" id="adminDashboardViewContainer" style="display: none;">
+                <div class="directory-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                    <div>
+                        <h2><i class="fas fa-chart-line"></i> Admin Operations & Analytics Center</h2>
+                        <p>Manage users, content moderation, reports, articles, and news integration.</p>
+                    </div>
+                    <div style="display: flex; gap: 10px;">
+                        <button class="btn btn-outline" id="refreshAdminStatsBtn"><i class="fas fa-sync"></i> Refresh Data</button>
+                    </div>
+                </div>
+
+                <!-- Stats Grid -->
+                <div class="admin-stats-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin: 20px 0;">
+                    <div class="glass-card" style="padding: 16px; text-align: center;">
+                        <div style="font-size: 28px; font-weight: bold; color: var(--primary);" id="statTotalUsers">0</div>
+                        <div style="font-size: 13px; color: var(--text-secondary);">Total Users</div>
+                    </div>
+                    <div class="glass-card" style="padding: 16px; text-align: center;">
+                        <div style="font-size: 28px; font-weight: bold; color: #10b981;" id="statTotalNotes">0</div>
+                        <div style="font-size: 13px; color: var(--text-secondary);">Total Notes</div>
+                    </div>
+                    <div class="glass-card" style="padding: 16px; text-align: center;">
+                        <div style="font-size: 28px; font-weight: bold; color: #8b5cf6;" id="statTotalDownloads">0</div>
+                        <div style="font-size: 13px; color: var(--text-secondary);">Total Downloads</div>
+                    </div>
+                    <div class="glass-card" style="padding: 16px; text-align: center;">
+                        <div style="font-size: 28px; font-weight: bold; color: #f59e0b;" id="statPendingReports">0</div>
+                        <div style="font-size: 13px; color: var(--text-secondary);">Pending Reports</div>
+                    </div>
+                </div>
+
+                <!-- Admin Sub Tabs -->
+                <div class="admin-sub-tabs" style="display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px; flex-wrap: wrap;">
+                    <button class="btn btn-outline btn-sm active" id="adminSubTabUsers">User Management</button>
+                    <button class="btn btn-outline btn-sm" id="adminSubTabNotes">Note Moderation</button>
+                    <button class="btn btn-outline btn-sm" id="adminSubTabReports">Content Reports</button>
+                    <button class="btn btn-outline btn-sm" id="adminSubTabArticles">Articles Editor</button>
+                    <button class="btn btn-outline btn-sm" id="adminSubTabNews">News Manager</button>
+                </div>
+
+                <!-- Admin Tab Content Panels -->
+                <div id="adminPanelUsers">
+                    <h3>User Accounts & Roles</h3>
+                    <div class="table-responsive" style="overflow-x: auto; margin-top: 10px;">
+                        <table class="admin-table" style="width: 100%; border-collapse: collapse;">
+                            <thead>
+                                <tr style="border-bottom: 2px solid var(--border-color); text-align: left;">
+                                    <th style="padding: 10px;">User</th>
+                                    <th style="padding: 10px;">Email</th>
+                                    <th style="padding: 10px;">Role</th>
+                                    <th style="padding: 10px;">Status</th>
+                                    <th style="padding: 10px;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="adminUsersTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div id="adminPanelNotes" style="display: none;">
+                    <h3>Uploaded Notes Moderation</h3>
+                    <div class="table-responsive" style="overflow-x: auto; margin-top: 10px;">
+                        <table class="admin-table" style="width: 100%; border-collapse: collapse;">
+                            <thead>
+                                <tr style="border-bottom: 2px solid var(--border-color); text-align: left;">
+                                    <th style="padding: 10px;">Title</th>
+                                    <th style="padding: 10px;">Uploader</th>
+                                    <th style="padding: 10px;">Category / Branch</th>
+                                    <th style="padding: 10px;">Downloads</th>
+                                    <th style="padding: 10px;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="adminNotesTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div id="adminPanelReports" style="display: none;">
+                    <h3>Flagged Content Reports</h3>
+                    <div class="table-responsive" style="overflow-x: auto; margin-top: 10px;">
+                        <table class="admin-table" style="width: 100%; border-collapse: collapse;">
+                            <thead>
+                                <tr style="border-bottom: 2px solid var(--border-color); text-align: left;">
+                                    <th style="padding: 10px;">Note Title</th>
+                                    <th style="padding: 10px;">Reason</th>
+                                    <th style="padding: 10px;">Details</th>
+                                    <th style="padding: 10px;">Status</th>
+                                    <th style="padding: 10px;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="adminReportsTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div id="adminPanelArticles" style="display: none;">
+                    <h3>Publish & Manage Articles</h3>
+                    <form id="adminArticleForm" style="margin-bottom: 20px; display: grid; gap: 12px; background: rgba(0,0,0,0.03); padding: 16px; border-radius: 8px;">
+                        <h4>Create New Article</h4>
+                        <div class="form-group">
+                            <label>Article Title *</label>
+                            <input type="text" id="articleTitleInput" class="form-control" placeholder="e.g. 10 Best Strategies to Crack GATE Exam" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Category</label>
+                            <input type="text" id="articleCategoryInput" class="form-control" placeholder="Exam Preparation / Study Guide" value="Exam Preparation">
+                        </div>
+                        <div class="form-group">
+                            <label>Summary / Excerpt *</label>
+                            <textarea id="articleSummaryInput" class="form-control" rows="2" placeholder="Short description..." required></textarea>
+                        </div>
+                        <div class="form-group">
+                            <label>Content (Markdown / Text) *</label>
+                            <textarea id="articleContentInput" class="form-control" rows="6" placeholder="Full article content..." required></textarea>
+                        </div>
+                        <div class="form-group">
+                            <label>Tags (comma separated)</label>
+                            <input type="text" id="articleTagsInput" class="form-control" placeholder="GATE, Study Tips, Engineering">
+                        </div>
+                        <button type="submit" class="btn btn-primary"><i class="fas fa-paper-plane"></i> Publish Article</button>
+                    </form>
+                    <div id="adminArticlesList"></div>
+                </div>
+
+                <div id="adminPanelNews" style="display: none;">
+                    <h3>Daily Current Affairs & Exam News Integration</h3>
+                    <p style="margin-bottom: 15px;">News articles fetched from server API and cached locally. Exam relevance tags are assigned automatically.</p>
+                    <button class="btn btn-primary" id="adminSyncNewsBtn"><i class="fas fa-sync"></i> Force Fetch & Cache News</button>
+                    <div id="adminNewsList" style="margin-top: 15px;"></div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Preview Document Modal -->
+    <div class="preview-modal" id="previewModal" role="dialog" aria-hidden="true">
+        <div class="preview-content">
+            <div class="preview-header">
+                <h3 id="previewTitle"><i class="fas fa-file-alt"></i> Note Document Preview</h3>
+                <div class="preview-header-actions">
+                    <button class="btn btn-primary btn-sm" id="modalDownloadBtn">
+                        <i class="fas fa-download"></i> Download Note
+                    </button>
+                    <button class="close-preview" id="closePreview" title="Close preview">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="preview-body" id="previewBody">
+                <!-- Preview rendered here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div class="preview-modal" id="deleteConfirmModal" role="dialog" aria-hidden="true">
+        <div class="preview-content" style="max-width: 450px; text-align: center;">
+            <div style="font-size: 48px; color: var(--danger); margin-bottom: 15px;">
+                <i class="fas fa-exclamation-triangle"></i>
+            </div>
+            <h3 style="margin-bottom: 10px;">Confirm Note Deletion</h3>
+            <p style="color: var(--text-secondary); margin-bottom: 20px;" id="deleteConfirmText">Are you sure you want to delete this note?</p>
+            <div style="display: flex; gap: 10px; justify-content: center;">
+                <button type="button" class="btn btn-secondary" id="cancelDeleteBtn">Cancel</button>
+                <button type="button" class="btn btn-danger" id="confirmDeleteBtn"><i class="fas fa-trash"></i> Delete Note</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Report Note Modal -->
+    <div class="preview-modal" id="reportModal" role="dialog" aria-hidden="true">
+        <div class="preview-content" style="max-width: 500px;">
+            <div class="preview-header">
+                <h3><i class="fas fa-flag" style="color: var(--warning);"></i> Report Note Document</h3>
+                <button class="close-preview" id="closeReportModal" title="Close">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <form id="reportForm" style="margin-top: 15px;">
+                <div class="form-group">
+                    <label for="reportReason">Reason for Reporting *</label>
+                    <select id="reportReason" class="form-control" required>
+                        <option value="Wrong Content">Wrong or Irrelevant Content</option>
+                        <option value="Spam">Spam / Low Quality</option>
+                        <option value="Duplicate">Duplicate Note</option>
+                        <option value="Copyright Concern">Copyright / IP Concern</option>
+                        <option value="Inappropriate Content">Inappropriate / Unsafe Content</option>
+                        <option value="Other">Other Issue</option>
+                    </select>
+                </div>
+                <div class="form-group" style="margin-top: 12px;">
+                    <label for="reportDetails">Additional Details</label>
+                    <textarea id="reportDetails" class="form-control" rows="3" placeholder="Please describe the issue with this note file..."></textarea>
+                </div>
+                <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
+                    <button type="button" class="btn btn-secondary" id="cancelReportBtn">Cancel</button>
+                    <button type="submit" class="btn btn-warning"><i class="fas fa-paper-plane"></i> Submit Report</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Note Document Modal (Admin & Uploader) -->
+    <div class="preview-modal" id="editNoteModal" role="dialog" aria-hidden="true">
+        <div class="preview-content" style="max-width: 600px;">
+            <div class="preview-header">
+                <h3><i class="fas fa-edit" style="color: var(--primary);"></i> Edit Document Details</h3>
+                <button class="close-preview" id="closeEditNoteModal" title="Close">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <form id="editNoteForm" style="margin-top: 15px; display: grid; gap: 14px;">
+                <input type="hidden" id="editNoteId">
+                <div class="form-group">
+                    <label for="editNoteTitle">Document Title *</label>
+                    <input type="text" id="editNoteTitle" class="form-control" required>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <div class="form-group">
+                        <label for="editNoteEducation">Education Level</label>
+                        <select id="editNoteEducation" class="form-control">
+                            <option value="Engineering">Engineering</option>
+                            <option value="Diploma">Diploma / Polytechnic</option>
+                            <option value="School">School (Class 1-12)</option>
+                            <option value="Class 10">Class 10</option>
+                            <option value="Class 12">Class 12</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="editNoteBranch">Branch / Class</label>
+                        <input type="text" id="editNoteBranch" class="form-control" placeholder="e.g. Computer Science Engineering">
+                    </div>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <div class="form-group">
+                        <label for="editNoteSubject">Subject *</label>
+                        <input type="text" id="editNoteSubject" class="form-control" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="editNoteSemester">Semester / Year</label>
+                        <input type="text" id="editNoteSemester" class="form-control" placeholder="e.g. Sem 1 / 2025-2026">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="editNoteCategory">Category</label>
+                    <select id="editNoteCategory" class="form-control">
+                        <option value="Class Notes">Class Notes</option>
+                        <option value="Handwritten Notes">Handwritten Notes</option>
+                        <option value="Question Papers">Question Papers (PYQs)</option>
+                        <option value="Solved Papers">Solved Papers</option>
+                        <option value="Assignments">Assignments / Homework</option>
+                        <option value="Lab Manuals">Lab Manuals & Practical Guide</option>
+                        <option value="Syllabus">Syllabus & Blueprint</option>
+                        <option value="Reference Books">Reference Books</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="editNoteDescription">Description / Overview</label>
+                    <textarea id="editNoteDescription" class="form-control" rows="3" placeholder="Summary of study note contents..."></textarea>
+                </div>
+                <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 10px;">
+                    <button type="button" class="btn btn-secondary" id="cancelEditNoteBtn">Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Save Note Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Contact Support Modal -->
+    <div class="contact-modal" id="contactModal" role="dialog" aria-hidden="true">
+        <div class="contact-content">
+            <button class="close-contact" id="closeContact" title="Close modal">
+                <i class="fas fa-times"></i>
+            </button>
+            <h2><i class="fas fa-paper-plane"></i> Contact & Feedback</h2>
+            <p style="color: var(--text-secondary); margin-bottom: 16px;">Have suggestions or need help with student notes? Send us a message!</p>
+
+            <form class="contact-form" id="contactForm">
+                <div class="form-group">
+                    <label for="contactName">Your Name</label>
+                    <input type="text" id="contactName" class="form-control" placeholder="Enter your name" required>
+                </div>
+                <div class="form-group">
+                    <label for="contactSubject">Subject</label>
+                    <input type="text" id="contactSubject" class="form-control" placeholder="Subject" required>
+                </div>
+                <div class="form-group">
+                    <label for="contactMessage">Message</label>
+                    <textarea id="contactMessage" class="form-control" rows="4" placeholder="Write your message here..." required></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary btn-block">
+                    <i class="fas fa-paper-plane"></i> Send Message
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast Notification System -->
+    <div class="notification" id="notification" role="status" aria-live="polite">
+        <i class="fas fa-check-circle" id="notificationIcon"></i>
+        <span id="notificationText">Operation completed successfully</span>
+    </div>
+
+    <!-- Application Scripts -->
+    <script src="./runtime-config.js"></script>
+    <script src="./script.js"></script>
+</body>
+
+</html>

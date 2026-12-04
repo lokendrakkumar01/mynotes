@@ -1,16 +1,8 @@
 {
-    "hosting": {
-        "public": "public",
-        "ignore": [
-            "firebase.json",
-            "**/.*",
-            "**/node_modules/**"
-        ],
-        "rewrites": [
-            {
-                "source": "**",
-                "destination": "/index.html"
-            }
-        ]
-    }
+  "hosting": {
+    "public": "frontend",
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**", ".env*", "server.js", "db.js", "data.json", "uploads/**"],
+    "rewrites": [{ "source": "**", "destination": "/index.html" }]
+  }
 }
+

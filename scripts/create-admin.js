@@ -1,11 +1,12 @@
 const bcrypt = require('bcryptjs');
-require('dotenv').config({ path: '../.env' });
+require('dotenv').config();
 const { db } = require('../db');
 
 async function createAdminAccount() {
-    const adminEmail = process.env.ADMIN_EMAIL || 'admin@mynotes.edu';
-    const adminUsername = process.env.ADMIN_USERNAME || 'admin';
-    const adminPassword = process.env.ADMIN_PASSWORD || 'Admin@MyNotes2026';
+    const { ADMIN_EMAIL: adminEmail, ADMIN_USERNAME: adminUsername, ADMIN_PASSWORD: adminPassword } = process.env;
+    if (!adminEmail || !adminUsername || !adminPassword) {
+        throw new Error('Set ADMIN_EMAIL, ADMIN_USERNAME, and ADMIN_PASSWORD before creating an admin.');
+    }
 
     console.log('==================================================');
     console.log('🛡️ MYNOTES - ADMIN ACCOUNT PROVISIONING SCRIPT');
@@ -39,3 +40,4 @@ createAdminAccount().catch(err => {
     console.error('❌ Admin creation error:', err.message);
     process.exit(1);
 });
+

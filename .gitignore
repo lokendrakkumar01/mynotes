@@ -6,3 +6,12 @@ npm-debug.log*
 .DS_Store
 .idx/
 ngrok.zip
+
+# Runtime data and uploads
+data.json
+data.json.backup.*
+uploads/
+
+# Render static build output
+/frontend/frontend/
+

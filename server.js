@@ -15,14 +15,15 @@ const { db } = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const JWT_SECRET = process.env.JWT_SECRET || 'mynotes-secret-key-student-sharing';
+const JWT_SECRET = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'local-development-only-change-before-deploy');
+if (!JWT_SECRET) throw new Error('JWT_SECRET must be configured in production');
 const NEWS_API_KEY = process.env.NEWS_API_KEY || '';
 
 // Configure Cloudinary API
 cloudinary.config({
-    cloud_name: process.env.CLOUDINARY_CLOUD_NAME || 'o75xc285',
-    api_key: process.env.CLOUDINARY_API_KEY || '785966873647383',
-    api_secret: process.env.CLOUDINARY_API_SECRET || 'vaPvQvMpjW7tO1C0tuRQzq3_8mI'
+    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+    api_key: process.env.CLOUDINARY_API_KEY,
+    api_secret: process.env.CLOUDINARY_API_SECRET
 });
 
 // Ensure local uploads folder exists
@@ -45,27 +46,20 @@ function getServerIP() {
 }
 
 // Middleware
+const allowedOrigins = (process.env.FRONTEND_ORIGIN || '').split(',').map(origin => origin.trim()).filter(Boolean);
 app.use(cors({
-    origin: '*',
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'Origin', 'X-Requested-With']
+    origin(origin, callback) {
+        if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) return callback(null, true);
+        return callback(new Error('Origin is not allowed by CORS'));
+    },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Accept']
 }));
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
-// Serve static files (HTML, CSS, JS, uploaded assets)
-app.use(express.static(__dirname));
-app.use('/uploads', express.static(uploadsDir));
-
-// Case-Insensitive Admin Route Rewriter: /admin or /Admin -> serves index.html
-app.use((req, res, next) => {
-    const lowerPath = req.path.toLowerCase();
-    const ext = path.extname(req.path);
-    if (!ext && (lowerPath === '/admin' || lowerPath.startsWith('/admin/'))) {
-        return res.sendFile(path.join(__dirname, 'index.html'));
-    }
-    next();
-});
+// This process serves the API only. Deploy the static frontend separately.
+app.get('/', (req, res) => res.status(200).json({ service: 'MyNotes API', health: '/health' }));
 
 // Multer Storage Configuration
 const storage = multer.diskStorage({
@@ -138,6 +132,9 @@ function requireAdmin(req, res, next) {
 // Helper to Upload File to Cloudinary
 async function uploadToCloudinary(filePath, originalname) {
     try {
+        if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
+            throw new Error('Cloudinary storage is not configured');
+        }
         const ext = path.extname(originalname).toLowerCase();
         let resourceType = 'auto';
         if (['.pdf', '.doc', '.docx', '.txt', '.ppt', '.pptx', '.xls', '.xlsx'].includes(ext)) {
@@ -156,8 +153,8 @@ async function uploadToCloudinary(filePath, originalname) {
 
         return result;
     } catch (err) {
-        console.warn('⚠️ Cloudinary upload warning:', err.message);
-        return null;
+        console.error('Cloudinary upload failed:', err.message);
+        throw err;
     }
 }
 
@@ -177,11 +174,6 @@ function getFileType(mimetype, originalname = '') {
 // ==========================================
 // ROUTES
 // ==========================================
-
-// Serve main app
-app.get('/', (req, res) => {
-    res.sendFile(path.join(__dirname, 'index.html'));
-});
 
 // Health check endpoint
 app.get('/health', async (req, res) => {
@@ -397,7 +389,11 @@ app.post('/api/files/upload', authenticateToken, upload.array('files', 10), asyn
         });
     } catch (error) {
         console.error('Upload notes error:', error);
-        res.status(500).json({ success: false, message: 'Failed to upload notes: ' + error.message });
+        res.status(500).json({ success: false, message: 'Upload failed. Verify database and cloud storage configuration.' });
+    } finally {
+        for (const file of req.files || []) {
+            try { fs.unlinkSync(file.path); } catch (_) { /* already removed */ }
+        }
     }
 });
 
@@ -866,7 +862,10 @@ app.get('/api/admin/reports', authenticateToken, requireAdmin, async (req, res) 
 
 // Server Initialization
 async function startServer() {
-    await db.testConnection();
+    const databaseConnected = await db.testConnection();
+    if (process.env.NODE_ENV === 'production' && !databaseConnected) {
+        throw new Error('MongoDB is unavailable. Configure MONGODB_URI before starting in production.');
+    }
     const serverIP = getServerIP();
 
     app.listen(PORT, '0.0.0.0', () => {
@@ -881,3 +880,4 @@ async function startServer() {
 }
 
 startServer();
+

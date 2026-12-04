@@ -1,0 +1,31 @@
+# MyNotes deployment (frontend and backend separately)
+
+The backend is already deployed. This repository’s `render.yaml` now creates only the separate static frontend, which calls the existing API at `https://mynotes-5jj4.onrender.com`. In Render, the existing Static Site should build the pushed commit. The Blueprint configuration also describes the same frontend service:
+
+The service settings shown in Render should be:
+
+- **Root Directory:** `frontend`
+- **Build Command:** `node scripts/build-frontend.js`
+- **Publish Directory:** `frontend`
+
+The build script is inside `frontend/scripts/` and writes a clean publish tree to `frontend/frontend/`, relative to the repository. These paths match Render's current service settings.
+
+- `mynotes-web`: static frontend, built from `frontend/` and configured to call the existing backend.
+
+The backend URL comes from the existing project configuration (`https://mynotes-5jj4.onrender.com`). If your deployed API URL differs, update `MYNOTES_API_URL` in the static-site environment and rebuild. The existing backend must allow the frontend origin in CORS. Keep MongoDB and Cloudinary configured on that backend.
+
+If you use Firebase Hosting instead, `firebase.json` now publishes only `frontend/`. Set `MYNOTES_API_URL` to the public backend origin in the build environment and run:
+
+```sh
+MYNOTES_API_URL=https://<your-api-host> npm run build:frontend
+firebase deploy --only hosting
+```
+
+On Windows PowerShell, set the build variable with `$env:MYNOTES_API_URL='https://<your-api-host>'` before running the build command. Configure `FRONTEND_ORIGIN` on the backend with the exact Firebase Hosting domain. Do not put credentials in `frontend/runtime-config.js`; it is public browser code.
+
+The API exposes `/health` and `/api/*` only. The static frontend lives in `frontend/` and is no longer served by Express. Old uploads written to a Render service's local disk are ephemeral; restore those files from a durable storage backup or upload them again to Cloudinary.
+
+## Credential cleanup
+
+Credentials were present in the repository's previous source/configuration. Replace/rotate the MongoDB database user and Cloudinary API secret in their provider dashboards, update Render environment variables, and invalidate the old credentials. Removing them from the current source does not erase them from earlier Git commits.
+
