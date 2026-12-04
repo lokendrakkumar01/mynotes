@@ -33,6 +33,8 @@ const fileSchema = new mongoose.Schema({
     filename: { type: String },
     url: { type: String },
     cloudinaryId: { type: String },
+    cloudinaryResourceType: { type: String },
+    cloudinaryDeliveryType: { type: String },
     type: { type: String, default: 'other' },
     size: { type: Number, default: 0 },
     mimetype: { type: String, default: 'application/octet-stream' },

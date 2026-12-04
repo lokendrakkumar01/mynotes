@@ -781,6 +781,10 @@ function showAppView() {
 // File Selection & Universal Upload Processing
 function handleFilesSelected(fileList) {
     if (!fileList || fileList.length === 0) return;
+    if (fileList.length > 10) {
+        showNotification('You can upload at most 10 files at a time. Select fewer files and retry.', true);
+        return;
+    }
 
     const validFiles = Array.from(fileList).filter(file => {
         if (file.size > 50 * 1024 * 1024) {
@@ -879,8 +883,10 @@ async function processFileUploads() {
                 switchNavTab('feed');
                 loadSharedNotesFeed();
             } else {
-                console.warn('Backend upload non-200 status:', xhr.status);
-                showNotification('Upload failed. Check your connection, sign-in, and backend storage configuration, then retry.', true);
+                console.warn('Backend upload non-200 status:', xhr.status, xhr.responseText);
+                let message = `Upload failed (HTTP ${xhr.status}). Check backend storage settings and retry.`;
+                try { message = JSON.parse(xhr.responseText).message || message; } catch (_) {}
+                showNotification(message, true);
             }
         });
 
@@ -1427,7 +1433,7 @@ async function openNotePreview(note) {
         }
 
         // Show error state when file is unavailable
-        function showFileUnavailable() {
+        function showFileUnavailable(reason = 'This document is not accessible from cloud storage. Re-upload it or check the backend storage settings.') {
             pdfCard.innerHTML = '';
             const errorBox = document.createElement('div');
             errorBox.style.textAlign = 'center';
@@ -1437,7 +1443,7 @@ async function openNotePreview(note) {
             errorBox.innerHTML = `
                 <i class="fas fa-exclamation-triangle" style="font-size: 48px; color: var(--warning); margin-bottom: 16px;"></i>
                 <h3 style="margin-bottom: 8px;">PDF File Unavailable</h3>
-                <p style="color: var(--text-secondary); margin-bottom: 20px;">This document's cloud storage link is no longer accessible.<br>The file may need to be re-uploaded.</p>
+                <p style="color: var(--text-secondary); margin-bottom: 20px;">${escapeHTML(reason)}</p>
                 <button type="button" class="btn btn-primary" id="tryDownloadAnywayBtn">
                     <i class="fas fa-download"></i> Try Download Anyway
                 </button>
@@ -1451,13 +1457,15 @@ async function openNotePreview(note) {
         let blobSuccess = false;
         try {
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 15000);
+            const timeoutId = setTimeout(() => controller.abort(), 45000);
             const res = await fetch(viewUrl, { signal: controller.signal });
             clearTimeout(timeoutId);
 
             if (res.ok) {
                 const blob = await res.blob();
-                if (blob.size > 500) { // Valid PDFs are at least a few hundred bytes
+                const pdfHeader = await blob.slice(0, 1024).text();
+                const isPdf = /%PDF-\d\.\d/.test(pdfHeader);
+                if (blob.size > 4 && isPdf) {
                     const pdfBlob = new Blob([blob], { type: 'application/pdf' });
                     const blobUrl = URL.createObjectURL(pdfBlob);
 
@@ -1472,14 +1480,18 @@ async function openNotePreview(note) {
                     pdfCard.appendChild(iframe);
                     blobSuccess = true;
                 } else {
-                    // Blob too small — file is likely unavailable/empty
+                    // Invalid or empty data often means the storage provider returned an error page
                     showFileUnavailable();
                     previewContainer.appendChild(pdfCard);
                     return;
                 }
             } else {
-                // Server returned error (file not found on Cloudinary)
-                showFileUnavailable();
+                // Surface the API's storage error in the preview instead of sending the user
+                // to a broken Cloudinary URL.
+                const errorText = await res.text();
+                let reason = errorText;
+                try { reason = JSON.parse(errorText).message || errorText; } catch (_) {}
+                showFileUnavailable(reason || `Preview request failed (HTTP ${res.status}).`);
                 previewContainer.appendChild(pdfCard);
                 return;
             }
@@ -1652,8 +1664,9 @@ async function downloadNoteFile(note) {
                 return;
             }
         }
-        // Server returned error or empty file
-        showNotification('⚠️ File unavailable — the cloud storage link may have expired. Please re-upload.', true);
+        let message = `File unavailable (HTTP ${response.status}). Check storage access or re-upload this file.`;
+        try { message = (await response.json()).message || message; } catch (_) {}
+        showNotification(message, true);
     } catch (err) {
         console.warn('Backend download error:', err.message);
         showNotification('⚠️ Download failed — file may need to be re-uploaded.', true);

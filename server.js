@@ -129,10 +129,16 @@ function requireAdmin(req, res, next) {
     next();
 }
 
+// Cloudinary credentials can be supplied as separate variables or CLOUDINARY_URL.
+function cloudinaryConfigured() {
+    const config = cloudinary.config();
+    return Boolean(config.cloud_name && config.api_key && config.api_secret);
+}
+
 // Helper to Upload File to Cloudinary
 async function uploadToCloudinary(filePath, originalname) {
     try {
-        if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
+        if (!cloudinaryConfigured()) {
             throw new Error('Cloudinary storage is not configured');
         }
         const ext = path.extname(originalname).toLowerCase();
@@ -146,6 +152,8 @@ async function uploadToCloudinary(filePath, originalname) {
         const result = await cloudinary.uploader.upload(filePath, {
             folder: 'mynotes_uploads',
             resource_type: resourceType,
+            type: 'upload',
+            access_control: [{ access_type: 'anonymous' }],
             use_filename: true,
             unique_filename: true,
             flags: 'attachment:false'
@@ -352,6 +360,8 @@ app.post('/api/files/upload', authenticateToken, upload.array('files', 10), asyn
                 filename: file.filename,
                 url: cloudRes ? cloudRes.secure_url : `/uploads/${file.filename}`,
                 cloudinaryId: cloudRes ? cloudRes.public_id : null,
+                cloudinaryResourceType: cloudRes ? cloudRes.resource_type : null,
+                cloudinaryDeliveryType: cloudRes ? cloudRes.type : null,
                 type: fileType,
                 size: file.size,
                 mimetype: file.mimetype,
@@ -418,43 +428,74 @@ function getMimeTypeFromExt(filename = '') {
 }
 
 // Helper to reliably fetch remote Cloudinary files with automatic URL fallback between /raw/upload/ and /image/upload/
-async function fetchRemoteBuffer(url) {
+async function fetchRemoteBuffer(fileOrUrl) {
+    const file = typeof fileOrUrl === 'string' ? { url: fileOrUrl } : (fileOrUrl || {});
+    const url = file.url;
     if (!url || (!url.startsWith('http://') && !url.startsWith('https://'))) return null;
 
     const reqHeaders = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept': '*/*'
+        'User-Agent': 'MyNotes document preview/1.0',
+        'Accept': 'application/pdf,application/octet-stream,*/*'
     };
+    const isPdf = file.type === 'pdf' || path.extname(file.name || url.split('?')[0]).toLowerCase() === '.pdf';
 
     const tryFetch = async (targetUrl) => {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 20000);
         try {
-            const res = await fetch(targetUrl, { headers: reqHeaders, redirect: 'follow' });
-            if (res.ok) {
-                const ab = await res.arrayBuffer();
-                const buf = Buffer.from(ab);
-                if (buf && buf.length > 0) return buf;
+            const response = await fetch(targetUrl, { headers: reqHeaders, redirect: 'follow', signal: controller.signal });
+            if (!response.ok) {
+                const providerError = response.headers.get('x-cld-error');
+                console.warn('Remote document delivery rejected:', response.status, providerError || 'no provider detail');
+                return null;
             }
-        } catch (e) {
-            console.warn('fetchRemoteBuffer warning for URL:', targetUrl, e.message);
+            const buffer = Buffer.from(await response.arrayBuffer());
+            if (!buffer.length) return null;
+            if (isPdf && !/%PDF-\d\.\d/.test(buffer.subarray(0, 1024).toString('latin1'))) {
+                console.warn('Remote document response was not a valid PDF');
+                return null;
+            }
+            return buffer;
+        } catch (error) {
+            console.warn('Remote document fetch failed:', error.name === 'AbortError' ? 'timeout' : error.message);
+            return null;
+        } finally {
+            clearTimeout(timeout);
         }
-        return null;
     };
 
-    // 1. Fetch exact original URL
-    let buffer = await tryFetch(url);
-    if (buffer) return buffer;
+    // Try the stored public CDN URL first, then the historic raw/image URL variant.
+    const candidates = [url];
+    if (!isPdf && url.includes('/image/upload/')) candidates.push(url.replace('/image/upload/', '/raw/upload/'));
+    if (!isPdf && url.includes('/raw/upload/')) candidates.push(url.replace('/raw/upload/', '/image/upload/'));
 
-    // 2. Cloudinary resource type prefix swap (/image/upload/ <-> /raw/upload/)
-    let altUrl = url;
-    if (url.includes('/image/upload/')) {
-        altUrl = url.replace('/image/upload/', '/raw/upload/');
-    } else if (url.includes('/raw/upload/')) {
-        altUrl = url.replace('/raw/upload/', '/image/upload/');
+    for (const candidate of candidates) {
+        const buffer = await tryFetch(candidate);
+        if (buffer) return buffer;
     }
 
-    if (altUrl !== url) {
-        buffer = await tryFetch(altUrl);
-        if (buffer) return buffer;
+    // Some existing assets are protected by Cloudinary delivery rules. Use the
+    // server-side API secret to create a short-lived download URL; never expose it
+    // to browser code. Try delivery types in case old rows predate these fields.
+    if (file.cloudinaryId && cloudinaryConfigured()) {
+        const extension = path.extname(file.name || file.cloudinaryId).replace(/^\./, '').toLowerCase();
+        const resourceType = file.cloudinaryResourceType || (url.includes('/raw/') ? 'raw' : 'image');
+        const urlType = url.match(/\/(?:image|raw|video)\/(upload|private|authenticated)\//)?.[1];
+        const types = [...new Set([file.cloudinaryDeliveryType, urlType, 'upload', 'private', 'authenticated'].filter(Boolean))].slice(0, 1);
+        for (const type of types) {
+            try {
+                const signedUrl = cloudinary.utils.private_download_url(file.cloudinaryId, extension, {
+                    resource_type: resourceType,
+                    type,
+                    attachment: false,
+                    expires_at: Math.floor(Date.now() / 1000) + 15 * 60
+                });
+                const buffer = await tryFetch(signedUrl);
+                if (buffer) return buffer;
+            } catch (error) {
+                console.warn('Could not create signed Cloudinary download URL:', error.message);
+            }
+        }
     }
 
     return null;
@@ -485,7 +526,7 @@ app.get('/api/files/:id/download', async (req, res) => {
 
         // 2. Fallback to Cloudinary / Remote Storage with automatic URL fallback
         if (file.url) {
-            const buffer = await fetchRemoteBuffer(file.url);
+            const buffer = await fetchRemoteBuffer(file);
             if (buffer) {
                 // Detect actual content type from buffer magic bytes for PDFs
                 let dlContentType = contentType;
@@ -497,8 +538,8 @@ app.get('/api/files/:id/download', async (req, res) => {
                 res.setHeader('Content-Length', buffer.length);
                 return res.send(buffer);
             }
-            // 3. Direct Redirect to Cloudinary URL if buffer fetch failed
-            return res.redirect(file.url);
+            // Do not redirect users to a Cloudinary 401 page; return a useful API error.
+            return res.status(502).json({ success: false, message: 'This stored file is not accessible. Re-upload it or check Cloudinary access settings.' });
         }
 
         return res.status(404).json({ success: false, message: 'Note file not found on server or cloud storage' });
@@ -542,7 +583,7 @@ app.get('/api/files/:id/view', async (req, res) => {
 
         // 2. Fallback to Cloudinary / Remote Storage with automatic URL fallback
         if (file.url) {
-            const buffer = await fetchRemoteBuffer(file.url);
+            const buffer = await fetchRemoteBuffer(file);
             if (buffer) {
                 // Detect actual content type from buffer magic bytes
                 if (buffer.length > 4) {
@@ -556,8 +597,8 @@ app.get('/api/files/:id/view', async (req, res) => {
                 res.setHeader('Content-Length', buffer.length);
                 return res.send(buffer);
             }
-            // 3. Direct Redirect to Cloudinary URL if buffer fetch failed
-            return res.redirect(file.url);
+            // Do not redirect users to a Cloudinary 401 page; return a useful API error.
+            return res.status(502).type('text/plain').send('This stored file is not accessible. Re-upload it or check Cloudinary access settings.');
         }
 
         return res.status(404).send('Note file missing on server storage');
