@@ -12,7 +12,7 @@ The build script is inside `frontend/scripts/` and writes a clean publish tree t
 
 - `mynotes-web`: static frontend, built from `frontend/` and configured to call the existing backend.
 
-The backend URL comes from the existing project configuration (`https://mynotes-5jj4.onrender.com`). If your deployed API URL differs, update `MYNOTES_API_URL` in the static-site environment and rebuild. The existing backend must allow the frontend origin in CORS. Keep MongoDB and Cloudinary configured on that backend.
+The backend URL is `https://mynotes-5jj4.onrender.com` and the existing frontend URL is `https://mynotes-ppq0.onrender.com`. If your deployed API URL differs, update `MYNOTES_API_URL` in the static-site environment and rebuild. Set the backend `FRONTEND_ORIGIN` to `https://mynotes-ppq0.onrender.com` (or allow this origin in CORS). Keep MongoDB and Cloudinary configured on that backend.
 
 If you use Firebase Hosting instead, `firebase.json` now publishes only `frontend/`. Set `MYNOTES_API_URL` to the public backend origin in the build environment and run:
 

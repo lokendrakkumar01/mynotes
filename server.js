@@ -46,7 +46,10 @@ function getServerIP() {
 }
 
 // Middleware
-const allowedOrigins = (process.env.FRONTEND_ORIGIN || '').split(',').map(origin => origin.trim()).filter(Boolean);
+const allowedOrigins = [...new Set([
+    ...(process.env.FRONTEND_ORIGIN || '').split(',').map(origin => origin.trim()).filter(Boolean),
+    'https://mynotes-ppq0.onrender.com'
+])];
 app.use(cors({
     origin(origin, callback) {
         if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) return callback(null, true);
