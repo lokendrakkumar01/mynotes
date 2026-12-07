@@ -333,8 +333,9 @@ function updateRoleUI() {
 }
 
 function handleInitialRoute() {
-    const path = window.location.pathname.toLowerCase();
-    if (path.includes('/admin/login')) {
+    const path = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
+    // Keep the misspelled `/aAdmin/login` link from older bookmarks working too.
+    if (/^\/a?admin\/login$/.test(path)) {
         showAppView();
         switchNavTab('admin-login');
     } else if (path.includes('/admin')) {
@@ -2301,6 +2302,7 @@ function openEditNoteModal(note) {
     
     activeEditNote = note;
     document.getElementById('editNoteId').value = note.id;
+    document.getElementById('editNoteName').value = note.name || note.title || '';
     document.getElementById('editNoteTitle').value = note.title || '';
     document.getElementById('editNoteEducation').value = note.educationLevel || 'Engineering';
     document.getElementById('editNoteBranch').value = note.branch || '';
@@ -2315,6 +2317,7 @@ function openEditNoteModal(note) {
 async function handleEditNoteSubmit(e) {
     e.preventDefault();
     const noteId = document.getElementById('editNoteId').value;
+    const name = document.getElementById('editNoteName').value.trim();
     const title = document.getElementById('editNoteTitle').value.trim();
     const educationLevel = document.getElementById('editNoteEducation').value;
     const branch = document.getElementById('editNoteBranch').value.trim();
@@ -2323,8 +2326,8 @@ async function handleEditNoteSubmit(e) {
     const category = document.getElementById('editNoteCategory').value;
     const description = document.getElementById('editNoteDescription').value.trim();
 
-    if (!title || !subject) {
-        showNotification('Title and Subject are required', true);
+    if (!name || !title || !subject) {
+        showNotification('Document name, title, and subject are required', true);
         return;
     }
 
@@ -2337,7 +2340,7 @@ async function handleEditNoteSubmit(e) {
         const res = await fetchWithTimeout(`${API_BASE_URL}/files/${noteId}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
-            body: JSON.stringify({ title, educationLevel, branch, subject, semester, category, description })
+            body: JSON.stringify({ name, title, educationLevel, branch, subject, semester, category, description })
         });
         const data = await res.json();
         if (res.ok) {

@@ -777,6 +777,18 @@ app.patch('/api/files/:id', authenticateToken, requireAuth, async (req, res) => 
 
         const { title, subject, educationLevel, classLevel, branch, semester, category, description, tags } = req.body;
         const updateData = {};
+        if (req.body.name !== undefined) {
+            const name = String(req.body.name).trim().replace(/[\\/]/g, '_');
+            if (!name || name.length > 180) {
+                return res.status(400).json({ success: false, message: 'Document file name must be between 1 and 180 characters.' });
+            }
+            const originalExtension = path.extname(file.name || '').toLowerCase();
+            const requestedExtension = path.extname(name).toLowerCase();
+            if (originalExtension && requestedExtension && originalExtension !== requestedExtension) {
+                return res.status(400).json({ success: false, message: `Keep the original ${originalExtension} file extension.` });
+            }
+            updateData.name = path.basename(name) + (originalExtension && !requestedExtension ? originalExtension : '');
+        }
         if (title !== undefined) updateData.title = title;
         if (subject !== undefined) updateData.subject = subject;
         if (educationLevel !== undefined) updateData.educationLevel = educationLevel;
@@ -983,7 +995,8 @@ app.patch('/api/admin/reports/:id', authenticateToken, requireAdmin, async (req,
 
 // Server Initialization
 async function ensureConfiguredAdmin() {
-    const username = String(process.env.ADMIN_USERNAME || '').trim();
+    // Accept the misspelled legacy variable used by the original Render setup.
+    const username = String(process.env.ADMIN_USERNAME || process.env.ADMIN_UNSERNAME || '').trim();
     const email = String(process.env.ADMIN_EMAIL || '').trim();
     const password = process.env.ADMIN_PASSWORD || '';
     if (!username || !email || !password) {
