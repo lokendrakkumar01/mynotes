@@ -1075,6 +1075,33 @@ select.form-control {
     .file-card-actions .external-open-btn { grid-column: span 3; }
 }
 
+.uploader-avatar-wrap {
+    position: relative;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+    display: inline-grid;
+    place-items: center;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    color: var(--primary);
+    background: var(--primary-light);
+}
+.uploader-avatar-wrap > i { grid-area: 1 / 1; font-size: 17px; }
+.uploader-avatar {
+    position: relative;
+    z-index: 1;
+    grid-area: 1 / 1;
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    object-fit: cover;
+}
+.uploader-avatar[hidden], .uploader-avatar-wrap > i[hidden] { display: none; }
+.uploader-name { overflow-wrap: anywhere; }
+
 .note-description {
     font-size: 13px;
     color: var(--text-secondary);

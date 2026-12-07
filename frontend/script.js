@@ -196,6 +196,9 @@ const notificationIcon = document.getElementById('notificationIcon');
 // Application State
 let currentUser = null;
 let selectedProfileImageData = '';
+const uploaderAvatarCache = new Map();
+const pendingUploaderAvatarRequests = new Set();
+let uploaderAvatarObserver = null;
 let notesFeed = [];
 let pendingFiles = [];
 let activeView = 'feed'; // 'feed', 'school', 'engineering', 'subjects', 'saved', 'upload'
@@ -1313,6 +1316,61 @@ function canEditNote(note) {
     return Boolean(ownerId && currentUser.id && String(ownerId) === String(currentUser.id));
 }
 
+function attachUploaderAvatar(container, uploaderId) {
+    const avatar = container?.querySelector('.uploader-avatar');
+    const userId = String(uploaderId || '');
+    if (!avatar || !userId || userId === 'anonymous' || !authToken) return;
+    avatar.dataset.uploaderId = userId;
+    if (uploaderAvatarCache.has(userId)) {
+        const cachedUrl = uploaderAvatarCache.get(userId);
+        if (cachedUrl) showUploaderAvatar(avatar, cachedUrl);
+        return;
+    }
+    if ('IntersectionObserver' in window) {
+        if (!uploaderAvatarObserver) {
+            uploaderAvatarObserver = new IntersectionObserver(entries => {
+                entries.forEach(entry => {
+                    if (!entry.isIntersecting) return;
+                    uploaderAvatarObserver.unobserve(entry.target);
+                    fetchUploaderAvatar(entry.target);
+                });
+            }, { rootMargin: '120px' });
+        }
+        uploaderAvatarObserver.observe(avatar);
+        return;
+    }
+    fetchUploaderAvatar(avatar);
+}
+
+function fetchUploaderAvatar(avatar) {
+    const userId = avatar?.dataset.uploaderId;
+    if (!userId || !authToken || uploaderAvatarCache.has(userId)) return;
+    if (pendingUploaderAvatarRequests.has(userId)) return;
+    pendingUploaderAvatarRequests.add(userId);
+    const token = authToken;
+    fetchWithTimeout(`${API_BASE_URL}/users/${encodeURIComponent(userId)}/avatar`, {
+        headers: { Authorization: `Bearer ${token}` }
+    }).then(async response => {
+        if (!response.ok) throw new Error('Profile photo unavailable');
+        const image = await response.blob();
+        if (!/^image\/(png|jpeg|webp|gif)$/.test(image.type) || image.size > 1024 * 1024) throw new Error('Invalid profile photo');
+        const objectUrl = URL.createObjectURL(image);
+        uploaderAvatarCache.set(userId, objectUrl);
+        document.querySelectorAll('.uploader-avatar').forEach(img => {
+            if (img.dataset.uploaderId === userId) showUploaderAvatar(img, objectUrl);
+        });
+    }).catch(() => {
+        uploaderAvatarCache.set(userId, null);
+    }).finally(() => pendingUploaderAvatarRequests.delete(userId));
+}
+
+function showUploaderAvatar(image, objectUrl) {
+    image.src = objectUrl;
+    image.hidden = false;
+    const fallback = image.parentElement?.querySelector('i');
+    if (fallback) fallback.hidden = true;
+}
+
 function createNoteCardElement(note) {
     const card = document.createElement('div');
     card.className = 'file-card';
@@ -1362,7 +1420,7 @@ function createNoteCardElement(note) {
             ${note.description ? `<p class="note-description">${escapeHTML(note.description)}</p>` : ''}
 
             <div class="file-card-meta">
-                <span class="uploader-info"><i class="fas fa-user-circle"></i> ${escapeHTML(note.uploader || 'Student')}</span>
+                <span class="uploader-info"><span class="uploader-avatar-wrap"><i class="fas fa-user-circle"></i><img class="uploader-avatar" alt="" loading="lazy"></span><span class="uploader-name">${escapeHTML(note.uploader || 'Student')}</span></span>
                 <span class="download-stat"><i class="fas fa-download"></i> ${note.downloadCount || 0} downloads</span>
             </div>
         </div>
@@ -1427,6 +1485,8 @@ function createNoteCardElement(note) {
     }
 
     const previewBtn = card.querySelector('.preview-btn');
+    const avatarUserId = note.uploaderId || note.userId;
+    if (avatarUserId) attachUploaderAvatar(card, avatarUserId);
     if (previewBtn) previewBtn.addEventListener('click', () => openNotePreview(note));
     const downloadBtn = card.querySelector('.download-btn');
     if (downloadBtn) downloadBtn.addEventListener('click', () => downloadNoteFile(note));
@@ -2822,7 +2882,7 @@ function renderAdminNotesTable(notes) {
                 .filter(value => value && !['General', 'N/A', 'All Semesters'].includes(String(value))).join(' · ');
             tr.innerHTML = `
                 <td style="padding: 10px; min-width: 220px;"><strong>${escapeHTML(n.title || n.name || 'Untitled')}</strong><small class="admin-document-name">${escapeHTML(n.name || '')}</small></td>
-                <td style="padding: 10px;">${escapeHTML(n.uploader || 'Student')}</td>
+                <td style="padding: 10px;"><span class="uploader-info"><span class="uploader-avatar-wrap"><i class="fas fa-user-circle"></i><img class="uploader-avatar" alt="" loading="lazy"></span><span class="uploader-name">${escapeHTML(n.uploader || 'Student')}</span></span></td>
                 <td style="padding: 10px; min-width: 220px;">${escapeHTML(program || n.category || 'General')}</td>
                 <td style="padding: 10px;">${escapeHTML(n.resourceKind === 'external' ? (n.type === 'video' ? 'Video link' : 'Website') : String(n.type || 'file').toUpperCase())}</td>
                 <td style="padding: 10px;">${n.downloadCount || 0}</td>
@@ -2831,6 +2891,8 @@ function renderAdminNotesTable(notes) {
                     <button class="btn btn-danger-outline btn-sm admin-delete-note-btn"><i class="fas fa-trash"></i> Delete</button>
                 </td>
             `;
+            const uploaderId = n.uploaderId || n.userId;
+            if (uploaderId) attachUploaderAvatar(tr, uploaderId);
             tr.querySelector('.admin-edit-note-btn').addEventListener('click', () => openEditNoteModal(n));
             tr.querySelector('.admin-delete-note-btn').addEventListener('click', async () => {
                 if (!confirm(`Permanently delete "${n.title || n.name}"?`)) return;

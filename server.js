@@ -378,6 +378,22 @@ app.patch('/api/auth/profile-image', authenticateToken, requireAuth, async (req,
     }
 });
 
+// Serve uploader avatars only to signed-in viewers; do not expose profile images publicly.
+app.get('/api/users/:id/avatar', authenticateToken, requireAuth, async (req, res) => {
+    try {
+        const user = await db.getUserById(req.params.id);
+        const match = String(user?.profile_image || user?.profileImage || '').match(/^data:image\/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+=*)$/);
+        if (!match) return res.sendStatus(404);
+        const imageBytes = Buffer.from(match[2], 'base64');
+        if (!imageBytes.length || imageBytes.length > 1024 * 1024) return res.sendStatus(404);
+        res.set({ 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff' });
+        res.type(`image/${match[1]}`).send(imageBytes);
+    } catch (error) {
+        console.error('Uploader avatar read error:', error.message);
+        res.sendStatus(404);
+    }
+});
+
 // GET Shared Notes with Multi-Criteria Advanced Filtering & Search
 app.get('/api/files', authenticateToken, async (req, res) => {
     try {
