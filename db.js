@@ -340,6 +340,24 @@ const db = {
         return user;
     },
 
+    async updateUserPassword(id, hashedPassword) {
+        if (!mongoConnected) await connectMongoDB();
+        if (mongoConnected) {
+            try {
+                return await User.findOneAndUpdate({ id }, { password: hashedPassword }, { new: true }).select('-password').lean();
+            } catch (err) {
+                console.error('MongoDB updateUserPassword error:', err.message);
+            }
+        }
+        const data = readLocalData();
+        const user = data.users.find(u => u.id === id || u._id === id);
+        if (user) {
+            user.password = hashedPassword;
+            writeLocalData(data);
+        }
+        return user;
+    },
+
     async deleteUser(id) {
         if (!mongoConnected) await connectMongoDB();
         if (mongoConnected) {

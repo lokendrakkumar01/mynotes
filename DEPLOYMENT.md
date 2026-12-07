@@ -14,6 +14,8 @@ The build script is inside `frontend/scripts/` and writes a clean publish tree t
 
 The backend URL is `https://mynotes-5jj4.onrender.com` and the existing frontend URL is `https://mynotes-ppq0.onrender.com`. If your deployed API URL differs, update `MYNOTES_API_URL` in the static-site environment and rebuild. Set the backend `FRONTEND_ORIGIN` to `https://mynotes-ppq0.onrender.com` (or allow this origin in CORS). Keep MongoDB and Cloudinary configured on that backend.
 
+For admin login, set `ADMIN_USERNAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in the **backend** Render service environment. On startup, the API promotes the matching existing account or provisions it if it does not exist. Then open `https://mynotes-ppq0.onrender.com/Admin/login` and sign in with the configured username or email and password. Never place these values in the static frontend environment.
+
 If you use Firebase Hosting instead, `firebase.json` now publishes only `frontend/`. Set `MYNOTES_API_URL` to the public backend origin in the build environment and run:
 
 ```sh

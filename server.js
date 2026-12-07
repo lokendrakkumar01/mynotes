@@ -973,10 +973,45 @@ app.patch('/api/admin/reports/:id', authenticateToken, requireAdmin, async (req,
 });
 
 // Server Initialization
+async function ensureConfiguredAdmin() {
+    const username = String(process.env.ADMIN_USERNAME || '').trim();
+    const email = String(process.env.ADMIN_EMAIL || '').trim();
+    const password = process.env.ADMIN_PASSWORD || '';
+    if (!username || !email || !password) {
+        console.warn('Admin auto-provisioning skipped: configure ADMIN_USERNAME, ADMIN_EMAIL, and ADMIN_PASSWORD.');
+        return;
+    }
+
+    let admin = await db.getUserByUsername(username);
+    if (!admin) admin = await db.getUserByEmail(email);
+    if (admin) {
+        if (admin.role !== 'admin') {
+            await db.updateUserRole(admin.id || admin._id, 'admin');
+            console.log('Configured administrator role verified.');
+        }
+        if (!await bcrypt.compare(password, admin.password || '')) {
+            const hashedPassword = await bcrypt.hash(password, 12);
+            await db.updateUserPassword(admin.id || admin._id, hashedPassword);
+            console.log('Configured administrator password synchronized.');
+        }
+        return;
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 12);
+    await db.createUser(`admin-${Date.now()}`, username, email, hashedPassword, null, 'admin');
+    console.log('Configured administrator account provisioned.');
+}
+
 async function startServer() {
     const databaseConnected = await db.testConnection();
     if (process.env.NODE_ENV === 'production' && !databaseConnected) {
         throw new Error('MongoDB is unavailable. Configure MONGODB_URI before starting in production.');
+    }
+    try {
+        await ensureConfiguredAdmin();
+    } catch (error) {
+        // Keep public APIs available if an admin provisioning check fails.
+        console.error('Admin provisioning check failed:', error.message);
     }
     const serverIP = getServerIP();
 

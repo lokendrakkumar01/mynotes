@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#1E3A8A">
     <title>MyNotes — Universal Academic Notes Platform (Class 1-12 & Engineering)</title>
     
     <!-- SEO & Social Meta Tags -->
@@ -46,6 +47,8 @@
                 <h2>MyNotes Platform</h2>
                 <p class="brand-subtitle">Universal Academic Notes Portal (Class 1-12 & Engineering)</p>
             </div>
+
+            <div class="login-requirement-message" id="loginRequirementMessage" role="status" aria-live="polite" hidden></div>
 
             <form id="loginForm">
                 <div class="form-group">
@@ -156,6 +159,14 @@
                         <button class="btn btn-outline" id="contactBtn" title="Support & Feedback">
                             <i class="fas fa-envelope"></i> <span class="hide-mobile">Contact</span>
                         </button>
+                        <label class="palette-control" title="Choose app colors">
+                            <i class="fas fa-palette" aria-hidden="true"></i>
+                            <select id="paletteSelect" aria-label="Choose color theme">
+                                <option value="slate">Slate & Teal</option>
+                                <option value="academic">Warm Academic</option>
+                                <option value="forest">Forest & Sage</option>
+                            </select>
+                        </label>
                         <button class="btn btn-theme" id="themeToggle" title="Toggle Light/Dark Theme">
                             <i class="fas fa-moon" id="themeIcon"></i>
                         </button>
@@ -513,7 +524,7 @@
             <!-- Feed View / Main Grid Container -->
             <section class="files-container" id="feedViewContainer">
                 <!-- Universal Knowledge Archive Banner (Inspired by Archive.org) -->
-                <div class="glass-card archive-banner" style="background: linear-gradient(135deg, rgba(79, 70, 229, 0.08) 0%, rgba(6, 182, 212, 0.08) 100%); border-left: 5px solid var(--primary); padding: 18px 24px; margin-bottom: 24px;">
+                <div class="glass-card archive-banner" style="background: linear-gradient(135deg, var(--primary-light) 0%, var(--accent-light) 100%); border-left: 5px solid var(--primary); padding: 18px 24px; margin-bottom: 24px;">
                     <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
                         <div style="font-size: 32px; color: var(--primary);"><i class="fas fa-university"></i></div>
                         <div style="flex: 1;">
@@ -636,6 +647,9 @@
                         <i class="fas fa-key"></i> Authenticate Admin
                     </button>
                 </form>
+                <button type="button" class="btn btn-outline btn-block admin-login-back" id="adminLoginBackBtn">
+                    <i class="fas fa-arrow-left"></i> Back to notes
+                </button>
             </section>
 
             <!-- Admin Dashboard View Container -->

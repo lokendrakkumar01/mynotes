@@ -24,6 +24,7 @@ const profileUploadBtn = document.getElementById('profileUploadBtn');
 const profilePlaceholder = document.getElementById('profilePlaceholder');
 const profileImage = document.getElementById('profileImage');
 const guestBtn = document.getElementById('guestBtn');
+const loginRequirementMessage = document.getElementById('loginRequirementMessage');
 
 const headerProfilePlaceholder = document.getElementById('headerProfilePlaceholder');
 const headerProfileImage = document.getElementById('headerProfileImage');
@@ -33,6 +34,7 @@ const logoutBtn = document.getElementById('logoutBtn');
 const contactBtn = document.getElementById('contactBtn');
 const themeToggle = document.getElementById('themeToggle');
 const themeIcon = document.getElementById('themeIcon');
+const paletteSelect = document.getElementById('paletteSelect');
 const appLogoBtn = document.getElementById('appLogoBtn');
 
 // Navigation Tabs
@@ -119,6 +121,7 @@ const adminLoginViewContainer = document.getElementById('adminLoginViewContainer
 const adminLoginForm = document.getElementById('adminLoginForm');
 const adminUsernameInput = document.getElementById('adminUsername');
 const adminPasswordInput = document.getElementById('adminPassword');
+const adminLoginBackBtn = document.getElementById('adminLoginBackBtn');
 
 const adminDashboardViewContainer = document.getElementById('adminDashboardViewContainer');
 const refreshAdminStatsBtn = document.getElementById('refreshAdminStatsBtn');
@@ -188,6 +191,7 @@ let activeSort = 'newest';
 let pendingDeleteId = null;
 let pendingReportNote = null;
 let activePreviewNote = null;
+let pendingPreviewNote = null;
 let bookmarkedIds = JSON.parse(localStorage.getItem('bookmarkedNotes') || '[]');
 let authToken = localStorage.getItem('authToken') || null;
 
@@ -329,6 +333,7 @@ function updateRoleUI() {
 function handleInitialRoute() {
     const path = window.location.pathname.toLowerCase();
     if (path.includes('/admin/login')) {
+        showAppView();
         switchNavTab('admin-login');
     } else if (path.includes('/admin')) {
         switchNavTab('admin');
@@ -371,6 +376,7 @@ function setupEventListeners() {
 
     // Theme & Contact
     if (themeToggle) themeToggle.addEventListener('click', toggleTheme);
+    if (paletteSelect) paletteSelect.addEventListener('change', () => applyPalette(paletteSelect.value));
     if (contactBtn) contactBtn.addEventListener('click', () => contactModal.classList.add('active'));
     if (closeContact) closeContact.addEventListener('click', () => contactModal.classList.remove('active'));
     if (contactForm) contactForm.addEventListener('submit', handleContactSubmit);
@@ -446,6 +452,10 @@ function setupEventListeners() {
 
     // Admin Portal Form & Sub-tabs
     if (adminLoginForm) adminLoginForm.addEventListener('submit', handleAdminLogin);
+    if (adminLoginBackBtn) adminLoginBackBtn.addEventListener('click', () => {
+        switchNavTab('feed');
+        window.history.pushState({}, '', '/');
+    });
     if (refreshAdminStatsBtn) refreshAdminStatsBtn.addEventListener('click', loadAdminDashboard);
     if (adminArticleForm) adminArticleForm.addEventListener('submit', handleCreateArticle);
     if (adminSyncNewsBtn) adminSyncNewsBtn.addEventListener('click', handleSyncNews);
@@ -645,6 +655,7 @@ function switchNavTab(targetView) {
         loadCurrentAffairs();
     } else if (targetView === 'admin-login') {
         if (adminLoginViewContainer) adminLoginViewContainer.style.display = 'block';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (targetView === 'admin') {
         if (!currentUser || currentUser.role !== 'admin') {
             switchNavTab('admin-login');
@@ -674,6 +685,11 @@ function showRegisterForm() {
 }
 
 function handleGuestAccess() {
+    pendingPreviewNote = null;
+    if (loginRequirementMessage) {
+        loginRequirementMessage.hidden = true;
+        loginRequirementMessage.textContent = '';
+    }
     currentUser = { id: 'guest-' + Date.now(), username: 'Guest Student', email: 'student@mynotes.edu', isGuest: true };
     localStorage.setItem('currentUser', JSON.stringify(currentUser));
     showAppView();
@@ -701,10 +717,19 @@ async function handleLogin(e) {
         if (response.ok) {
             authToken = data.token;
             currentUser = data.user;
+            if (loginRequirementMessage) {
+                loginRequirementMessage.hidden = true;
+                loginRequirementMessage.textContent = '';
+            }
             localStorage.setItem('authToken', authToken);
             localStorage.setItem('currentUser', JSON.stringify(currentUser));
             showAppView();
             showNotification(`Welcome back, ${currentUser.username}!`);
+            if (pendingPreviewNote) {
+                const noteToPreview = pendingPreviewNote;
+                pendingPreviewNote = null;
+                openNotePreview(noteToPreview);
+            }
         } else {
             showNotification(data.message || 'Login failed', true);
         }
@@ -740,10 +765,19 @@ async function handleRegister(e) {
         if (response.ok) {
             authToken = data.token;
             currentUser = data.user;
+            if (loginRequirementMessage) {
+                loginRequirementMessage.hidden = true;
+                loginRequirementMessage.textContent = '';
+            }
             localStorage.setItem('authToken', authToken);
             localStorage.setItem('currentUser', JSON.stringify(currentUser));
             showAppView();
             showNotification(`Account created! Welcome, ${username}!`);
+            if (pendingPreviewNote) {
+                const noteToPreview = pendingPreviewNote;
+                pendingPreviewNote = null;
+                openNotePreview(noteToPreview);
+            }
         } else {
             showNotification(data.message || 'Registration failed', true);
         }
@@ -774,8 +808,10 @@ function handleProfilePhotoSelected(e) {
 }
 
 function showLoginView() {
+    showLoginForm();
     loginContainer.style.display = 'flex';
     appContainer.style.display = 'none';
+    loginContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function showAppView() {
@@ -1353,6 +1389,15 @@ function resetAllFilters() {
 
 // Universal File Previews
 async function openNotePreview(note) {
+    if (!authToken || !currentUser || currentUser.isGuest) {
+        pendingPreviewNote = note;
+        if (loginRequirementMessage) {
+            loginRequirementMessage.textContent = 'Sign in or create a free account to preview study documents. Your note will open automatically after login.';
+            loginRequirementMessage.hidden = false;
+        }
+        showLoginView();
+        return;
+    }
     activePreviewNote = note;
     previewTitle.innerHTML = `<i class="${getFileIcon(note.type)}"></i> Preview: ${escapeHTML(note.title)}`;
     
@@ -1870,12 +1915,21 @@ function toggleTheme() {
     }
 }
 
+function applyPalette(palette) {
+    const supportedPalettes = ['slate', 'academic', 'forest'];
+    const selectedPalette = supportedPalettes.includes(palette) ? palette : 'slate';
+    document.body.dataset.palette = selectedPalette;
+    localStorage.setItem('palette', selectedPalette);
+    if (paletteSelect) paletteSelect.value = selectedPalette;
+}
+
 function loadThemePreference() {
     const theme = localStorage.getItem('theme');
     if (theme === 'dark') {
         document.body.classList.add('dark-mode');
         if (themeIcon) themeIcon.className = 'fas fa-sun';
     }
+    applyPalette(localStorage.getItem('palette') || 'slate');
 }
 
 async function handleContactSubmit(e) {
@@ -2057,7 +2111,7 @@ async function handleAdminLogin(e) {
         const data = await response.json();
 
         if (response.ok) {
-            if (data.user && data.user.role === 'admin') {
+            if (data.token && data.user && data.user.role === 'admin') {
                 authToken = data.token;
                 currentUser = data.user;
                 localStorage.setItem('authToken', authToken);
@@ -2066,13 +2120,13 @@ async function handleAdminLogin(e) {
                 switchNavTab('admin');
                 showNotification('Admin Authenticated Successfully');
             } else {
-                showNotification('Access denied. Administrator privileges required.', true);
+                showNotification('This account does not have administrator access.', true);
             }
         } else {
             showNotification(data.message || 'Admin login failed', true);
         }
     } catch (err) {
-        showNotification('Connection error during admin login', true);
+        showNotification(err.name === 'AbortError' ? 'Admin login timed out. Please retry.' : 'Could not reach the server during admin login.', true);
     }
 }
 
