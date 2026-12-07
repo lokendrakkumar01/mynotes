@@ -220,6 +220,17 @@ function resolveApiBaseUrl() {
 }
 
 const API_BASE_URL = resolveApiBaseUrl();
+const API_REQUEST_TIMEOUT_MS = 20000;
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = API_REQUEST_TIMEOUT_MS) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+        clearTimeout(timeout);
+    }
+}
 
 console.log('MyNotes Universal Platform Initializing...');
 console.log('API Base URL:', API_BASE_URL);
@@ -272,7 +283,7 @@ function checkAuthSession() {
 async function verifyUserSession() {
     if (!authToken) return;
     try {
-        const response = await fetch(`${API_BASE_URL}/auth/me`, {
+        const response = await fetchWithTimeout(`${API_BASE_URL}/auth/me`, {
             headers: { 'Authorization': `Bearer ${authToken}` }
         });
         if (response.ok) {
@@ -680,7 +691,7 @@ async function handleLogin(e) {
     }
 
     try {
-        const response = await fetch(`${API_BASE_URL}/auth/login`, {
+        const response = await fetchWithTimeout(`${API_BASE_URL}/auth/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ username, password })
@@ -719,7 +730,7 @@ async function handleRegister(e) {
     }
 
     try {
-        const response = await fetch(`${API_BASE_URL}/auth/register`, {
+        const response = await fetchWithTimeout(`${API_BASE_URL}/auth/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ username, email, password })
@@ -865,6 +876,7 @@ async function processFileUploads() {
 
     try {
         const xhr = new XMLHttpRequest();
+        xhr.timeout = 120000;
         xhr.upload.addEventListener('progress', (e) => {
             if (e.lengthComputable) {
                 const percent = Math.round((e.loaded / e.total) * 100);
@@ -896,6 +908,11 @@ async function processFileUploads() {
             showNotification('Upload failed. Check your connection, sign-in, and backend storage configuration, then retry.', true);
         });
 
+        xhr.addEventListener('timeout', () => {
+            progressContainer.style.display = 'none';
+            showNotification('Upload timed out. Check your connection and try again.', true);
+        });
+
         xhr.open('POST', `${API_BASE_URL}/files/upload`);
         if (authToken) xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
         xhr.send(formData);
@@ -918,9 +935,10 @@ async function loadSharedNotesFeed() {
     updateConnectionStatus('connecting', 'Connecting to MyNotes Server...');
 
     try {
-        const response = await fetch(`${API_BASE_URL}/files`);
+        const response = await fetchWithTimeout(`${API_BASE_URL}/files`);
         if (response.ok) {
             const data = await response.json();
+            if (!Array.isArray(data.files)) throw new Error(data.message || 'Invalid notes response');
             notesFeed = data.files.map(file => ({
                 id: file.id || file._id,
                 title: cleanFilename(file.title || file.name),
@@ -954,7 +972,7 @@ async function loadSharedNotesFeed() {
         console.warn('Express API connect error:', err.message);
     }
 
-    updateConnectionStatus('disconnected', 'Backend unavailable. Check API deployment and URL.');
+    updateConnectionStatus('disconnected', 'Backend unavailable or timed out. Check API deployment and URL.');
     renderNotesFeed();
     checkSharedNoteQueryParam();
 }
@@ -1689,7 +1707,7 @@ async function handleReportSubmit(e) {
     const details = reportDetails.value.trim();
 
     try {
-        await fetch(`${API_BASE_URL}/reports`, {
+        const response = await fetchWithTimeout(`${API_BASE_URL}/reports`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -1702,11 +1720,13 @@ async function handleReportSubmit(e) {
                 details
             })
         });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || `HTTP ${response.status}`);
         reportModal.classList.remove('active');
         showNotification('Thank you. Your report has been submitted to moderators.');
     } catch (err) {
-        reportModal.classList.remove('active');
-        showNotification('Report submitted successfully.');
+        showNotification(err.name === 'AbortError' ? 'Report request timed out. Please retry.' : (err.message || 'Report could not be submitted.'), true);
+        return;
     }
     pendingReportNote = null;
 }
@@ -1858,11 +1878,25 @@ function loadThemePreference() {
     }
 }
 
-function handleContactSubmit(e) {
+async function handleContactSubmit(e) {
     e.preventDefault();
-    contactModal.classList.remove('active');
-    contactForm.reset();
-    showNotification('Thank you! Your support message has been submitted.');
+    const name = document.getElementById('contactName').value.trim();
+    const subject = document.getElementById('contactSubject').value.trim();
+    const message = document.getElementById('contactMessage').value.trim();
+    try {
+        const response = await fetchWithTimeout(`${API_BASE_URL}/contact`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}) },
+            body: JSON.stringify({ name, subject, message })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || `HTTP ${response.status}`);
+        contactModal.classList.remove('active');
+        contactForm.reset();
+        showNotification(data.message || 'Thank you! Your support message has been submitted.');
+    } catch (err) {
+        showNotification(err.name === 'AbortError' ? 'Message request timed out. Please retry.' : (err.message || 'Message could not be sent.'), true);
+    }
 }
 
 function showNotification(msg, isError = false) {
@@ -1889,7 +1923,8 @@ async function loadArticles() {
     articlesGrid.style.display = 'grid';
 
     try {
-        const response = await fetch(`${API_BASE_URL}/articles`);
+        const response = await fetchWithTimeout(`${API_BASE_URL}/articles`);
+        if (!response.ok) throw new Error(`Articles request failed (HTTP ${response.status})`);
         const data = await response.json();
         const articles = data.articles || [];
 
@@ -1913,7 +1948,7 @@ async function loadArticles() {
             card.innerHTML = `
                 <div style="font-size: 12px; color: var(--primary); font-weight: 600; margin-bottom: 8px;">${escapeHTML(art.category || 'Study Guide')}</div>
                 <h3 style="margin-bottom: 10px;">${escapeHTML(art.title)}</h3>
-                <p style="font-size: 14px; color: var(--text-secondary); margin-bottom: 15px;">${escapeHTML(art.summary || '')}</p>
+                <p style="font-size: 14px; color: var(--text-secondary); margin-bottom: 15px;">${escapeHTML(art.shortDescription || art.summary || '')}</p>
                 <div style="font-size: 12px; color: var(--text-secondary); display: flex; justify-content: space-between;">
                     <span><i class="fas fa-user"></i> ${escapeHTML(art.author || 'MyNotes Editorial')}</span>
                     <span><i class="fas fa-clock"></i> ${new Date(art.createdAt).toLocaleDateString()}</span>
@@ -1923,7 +1958,7 @@ async function loadArticles() {
             articlesGrid.appendChild(card);
         });
     } catch (err) {
-        articlesGrid.innerHTML = '<p class="error">Failed to load articles.</p>';
+        articlesGrid.innerHTML = `<p class="error">${escapeHTML(err.message || 'Failed to load articles. Please retry.')}</p>`;
     }
 }
 
@@ -1959,7 +1994,8 @@ async function loadCurrentAffairs(category = 'all') {
 
     try {
         const url = category === 'all' ? `${API_BASE_URL}/current-affairs` : `${API_BASE_URL}/current-affairs?category=${category}`;
-        const response = await fetch(url);
+        const response = await fetchWithTimeout(url);
+        if (!response.ok) throw new Error(`Current affairs request failed (HTTP ${response.status})`);
         const data = await response.json();
         const newsList = data.news || [];
 
@@ -1997,7 +2033,7 @@ async function loadCurrentAffairs(category = 'all') {
             newsGrid.appendChild(card);
         });
     } catch (err) {
-        newsGrid.innerHTML = '<p class="error">Failed to load current affairs news.</p>';
+        newsGrid.innerHTML = `<p class="error">${escapeHTML(err.message || 'Failed to load current affairs news. Please retry.')}</p>`;
     }
 }
 
@@ -2013,7 +2049,7 @@ async function handleAdminLogin(e) {
     }
 
     try {
-        const response = await fetch(`${API_BASE_URL}/auth/login`, {
+        const response = await fetchWithTimeout(`${API_BASE_URL}/auth/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ username, password })
@@ -2044,17 +2080,23 @@ async function loadAdminDashboard() {
     if (!authToken) return;
 
     try {
-        const res = await fetch(`${API_BASE_URL}/admin/dashboard`, {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/dashboard`, {
             headers: { 'Authorization': `Bearer ${authToken}` }
         });
         if (res.ok) {
-            const stats = await res.json();
+            const payload = await res.json();
+            const stats = payload.stats || payload;
             if (statTotalUsers) statTotalUsers.textContent = stats.totalUsers || 0;
             if (statTotalNotes) statTotalNotes.textContent = stats.totalNotes || 0;
             if (statTotalDownloads) statTotalDownloads.textContent = stats.totalDownloads || 0;
-            if (statPendingReports) statPendingReports.textContent = stats.pendingReports || 0;
+            if (statPendingReports) statPendingReports.textContent = stats.pendingReports ?? stats.totalReports ?? 0;
         }
-    } catch (e) {}
+    } catch (e) {
+        if (statTotalUsers) statTotalUsers.textContent = '—';
+        if (statTotalNotes) statTotalNotes.textContent = '—';
+        if (statTotalDownloads) statTotalDownloads.textContent = '—';
+        if (statPendingReports) statPendingReports.textContent = '—';
+    }
 
     loadAdminUsers();
 }
@@ -2064,10 +2106,11 @@ async function loadAdminUsers() {
     adminUsersTableBody.innerHTML = '<tr><td colspan="5" style="padding: 10px;">Loading registered users...</td></tr>';
 
     try {
-        const res = await fetch(`${API_BASE_URL}/admin/users`, {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/users`, {
             headers: { 'Authorization': `Bearer ${authToken}` }
         });
         const data = await res.json();
+        if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
         const users = data.users || [];
 
         adminUsersTableBody.innerHTML = '';
@@ -2095,11 +2138,13 @@ async function loadAdminUsers() {
 
 async function toggleUserRole(userId, newRole) {
     try {
-        await fetch(`${API_BASE_URL}/admin/users/${userId}`, {
-            method: 'PATCH',
+        const response = await fetchWithTimeout(`${API_BASE_URL}/admin/users/${userId}/role`, {
+            method: 'PUT',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
             body: JSON.stringify({ role: newRole })
         });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || `HTTP ${response.status}`);
         showNotification(`Role updated to ${newRole}`);
         loadAdminUsers();
     } catch (e) {
@@ -2110,10 +2155,12 @@ async function toggleUserRole(userId, newRole) {
 async function deleteAdminUser(userId) {
     if (!confirm('Are you sure you want to delete this user?')) return;
     try {
-        await fetch(`${API_BASE_URL}/admin/users/${userId}`, {
+        const response = await fetchWithTimeout(`${API_BASE_URL}/admin/users/${userId}`, {
             method: 'DELETE',
             headers: { 'Authorization': `Bearer ${authToken}` }
         });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || `HTTP ${response.status}`);
         showNotification('User deleted');
         loadAdminUsers();
     } catch (e) {
@@ -2126,10 +2173,11 @@ async function loadAdminNotes() {
     adminNotesTableBody.innerHTML = '<tr><td colspan="5" style="padding: 10px;">Loading notes feed...</td></tr>';
 
     try {
-        const res = await fetch(`${API_BASE_URL}/admin/notes`, {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/notes`, {
             headers: { 'Authorization': `Bearer ${authToken}` }
         });
         const data = await res.json();
+        if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
         const notes = data.files || data.notes || [];
 
         adminNotesTableBody.innerHTML = '';
@@ -2149,13 +2197,19 @@ async function loadAdminNotes() {
             tr.querySelector('.admin-edit-note-btn').addEventListener('click', () => openEditNoteModal(n));
             tr.querySelector('.admin-delete-note-btn').addEventListener('click', async () => {
                 if (!confirm(`Delete note "${n.title}"?`)) return;
-                await fetch(`${API_BASE_URL}/admin/notes/${n.id}`, {
-                    method: 'DELETE',
-                    headers: { 'Authorization': `Bearer ${authToken}` }
-                });
-                showNotification('Note deleted by Admin');
-                loadAdminNotes();
-                loadSharedNotesFeed();
+                try {
+                    const response = await fetchWithTimeout(`${API_BASE_URL}/admin/notes/${n.id}`, {
+                        method: 'DELETE',
+                        headers: { 'Authorization': `Bearer ${authToken}` }
+                    });
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok) throw new Error(data.message || `HTTP ${response.status}`);
+                    showNotification('Note deleted by Admin');
+                    loadAdminNotes();
+                    loadSharedNotesFeed();
+                } catch (error) {
+                    showNotification(error.message || 'Failed to delete note.', true);
+                }
             });
             adminNotesTableBody.appendChild(tr);
         });
@@ -2233,10 +2287,11 @@ async function loadAdminReports() {
     adminReportsTableBody.innerHTML = '<tr><td colspan="5" style="padding: 10px;">Loading content reports...</td></tr>';
 
     try {
-        const res = await fetch(`${API_BASE_URL}/admin/reports`, {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/reports`, {
             headers: { 'Authorization': `Bearer ${authToken}` }
         });
         const data = await res.json();
+        if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
         const reports = data.reports || [];
 
         adminReportsTableBody.innerHTML = '';
@@ -2259,27 +2314,39 @@ async function loadAdminReports() {
                 </td>
             `;
             tr.querySelector('.resolve-report-btn').addEventListener('click', async () => {
-                await fetch(`${API_BASE_URL}/admin/reports/${r.id}`, {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
-                    body: JSON.stringify({ status: 'resolved' })
-                });
-                showNotification('Report marked as resolved');
-                loadAdminReports();
+                try {
+                    const response = await fetchWithTimeout(`${API_BASE_URL}/admin/reports/${r.id}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
+                        body: JSON.stringify({ status: 'resolved' })
+                    });
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok) throw new Error(data.message || `HTTP ${response.status}`);
+                    showNotification('Report marked as resolved');
+                    loadAdminReports();
+                } catch (error) {
+                    showNotification(error.message || 'Could not resolve report.', true);
+                }
             });
             tr.querySelector('.delete-reported-note-btn').addEventListener('click', async () => {
                 if (!confirm('Delete reported file from platform?')) return;
-                await fetch(`${API_BASE_URL}/admin/notes/${r.fileId}`, {
-                    method: 'DELETE',
-                    headers: { 'Authorization': `Bearer ${authToken}` }
-                });
-                await fetch(`${API_BASE_URL}/admin/reports/${r.id}`, {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
-                    body: JSON.stringify({ status: 'resolved' })
-                });
-                showNotification('Reported note deleted and report resolved');
-                loadAdminReports();
+                try {
+                    const deleteResponse = await fetchWithTimeout(`${API_BASE_URL}/admin/notes/${r.fileId}`, {
+                        method: 'DELETE',
+                        headers: { 'Authorization': `Bearer ${authToken}` }
+                    });
+                    if (!deleteResponse.ok) throw new Error('Could not delete reported note');
+                    const resolveResponse = await fetchWithTimeout(`${API_BASE_URL}/admin/reports/${r.id}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
+                        body: JSON.stringify({ status: 'resolved' })
+                    });
+                    if (!resolveResponse.ok) throw new Error('Note deleted but report could not be resolved');
+                    showNotification('Reported note deleted and report resolved');
+                    loadAdminReports();
+                } catch (error) {
+                    showNotification(error.message || 'Could not delete reported note.', true);
+                }
             });
             adminReportsTableBody.appendChild(tr);
         });
@@ -2297,7 +2364,7 @@ async function handleCreateArticle(e) {
     const tags = document.getElementById('articleTagsInput').value.trim().split(',').map(t => t.trim()).filter(Boolean);
 
     try {
-        const res = await fetch(`${API_BASE_URL}/admin/articles`, {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/articles`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
             body: JSON.stringify({ title, category, summary, content, tags })
@@ -2307,7 +2374,8 @@ async function handleCreateArticle(e) {
             adminArticleForm.reset();
             loadArticles();
         } else {
-            showNotification('Failed to publish article', true);
+            const data = await res.json().catch(() => ({}));
+            showNotification(data.message || 'Failed to publish article', true);
         }
     } catch (e) {
         showNotification('Error publishing article', true);
@@ -2318,7 +2386,7 @@ async function handleSyncNews() {
     if (!authToken) return;
     try {
         showNotification('Fetching and caching current affairs news...');
-        const res = await fetch(`${API_BASE_URL}/admin/news/fetch`, {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/admin/news/fetch`, {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${authToken}` }
         });
@@ -2326,7 +2394,8 @@ async function handleSyncNews() {
             showNotification('News updated successfully!');
             loadCurrentAffairs();
         } else {
-            showNotification('Failed to sync news', true);
+            const data = await res.json().catch(() => ({}));
+            showNotification(data.message || 'Failed to sync news', true);
         }
     } catch (e) {
         showNotification('Error syncing news', true);

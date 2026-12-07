@@ -117,6 +117,16 @@ const reportSchema = new mongoose.Schema({
 
 const ReportModel = mongoose.models.Report || mongoose.model('Report', reportSchema);
 
+const contactMessageSchema = new mongoose.Schema({
+    id: { type: String, required: true, unique: true },
+    name: { type: String, required: true },
+    subject: { type: String, required: true },
+    message: { type: String, required: true },
+    userId: { type: String, default: 'anonymous' },
+    createdAt: { type: Date, default: Date.now }
+});
+const ContactMessageModel = mongoose.models.ContactMessage || mongoose.model('ContactMessage', contactMessageSchema);
+
 // Dynamic Taxonomy Mongoose Schema
 const taxonomySchema = new mongoose.Schema({
     type: { type: String, required: true, index: true },
@@ -776,6 +786,41 @@ const db = {
 
         const data = readLocalData();
         return data.reports || [];
+    },
+
+    async updateReportStatus(id, status) {
+        if (!mongoConnected) await connectMongoDB();
+        if (mongoConnected) {
+            const updated = await ReportModel.findOneAndUpdate({ id }, { status }, { new: true }).lean();
+            if (updated) return updated;
+        }
+        const data = readLocalData();
+        const report = (data.reports || []).find(item => item.id === id);
+        if (!report) return null;
+        report.status = status;
+        writeLocalData(data);
+        return report;
+    },
+
+    async createContactMessage(input) {
+        const record = {
+            id: 'msg-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+            name: input.name,
+            subject: input.subject,
+            message: input.message,
+            userId: input.userId || 'anonymous',
+            createdAt: new Date()
+        };
+        if (!mongoConnected) await connectMongoDB();
+        if (mongoConnected) {
+            const saved = await new ContactMessageModel(record).save();
+            return saved.toObject();
+        }
+        const data = readLocalData();
+        data.contactMessages = data.contactMessages || [];
+        data.contactMessages.push(record);
+        writeLocalData(data);
+        return record;
     },
 
     // Admin Dashboard Analytics Generator

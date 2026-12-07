@@ -484,7 +484,7 @@ async function fetchRemoteBuffer(fileOrUrl) {
         const extension = path.extname(file.name || file.cloudinaryId).replace(/^\./, '').toLowerCase();
         const resourceType = file.cloudinaryResourceType || (url.includes('/raw/') ? 'raw' : 'image');
         const urlType = url.match(/\/(?:image|raw|video)\/(upload|private|authenticated)\//)?.[1];
-        const types = [...new Set([file.cloudinaryDeliveryType, urlType, 'upload', 'private', 'authenticated'].filter(Boolean))].slice(0, 1);
+        const types = [...new Set([file.cloudinaryDeliveryType, urlType, 'upload', 'private', 'authenticated'].filter(Boolean))];
         for (const type of types) {
             try {
                 const signedUrl = cloudinary.utils.private_download_url(file.cloudinaryId, extension, {
@@ -667,6 +667,10 @@ app.get('/api/current-affairs', async (req, res) => {
             newsItems = await db.saveNewsItems(initialNews);
         }
 
+        if (req.query.category && req.query.category !== 'all') {
+            const requestedCategory = String(req.query.category).toLowerCase();
+            newsItems = newsItems.filter(item => String(item.category || '').toLowerCase() === requestedCategory);
+        }
         res.json({ success: true, news: newsItems });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Error fetching current affairs' });
@@ -702,6 +706,25 @@ app.post('/api/reports', authenticateToken, async (req, res) => {
         res.status(201).json({ success: true, message: 'Report submitted successfully', report });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Error submitting report' });
+    }
+});
+
+app.post('/api/contact', authenticateToken, async (req, res) => {
+    try {
+        const name = String(req.body.name || '').trim();
+        const subject = String(req.body.subject || '').trim();
+        const message = String(req.body.message || '').trim();
+        if (!name || !subject || !message) {
+            return res.status(400).json({ success: false, message: 'Name, subject, and message are required' });
+        }
+        if (name.length > 100 || subject.length > 200 || message.length > 5000) {
+            return res.status(400).json({ success: false, message: 'Please shorten your message and try again' });
+        }
+        await db.createContactMessage({ name, subject, message, userId: req.user ? req.user.id : 'anonymous' });
+        res.status(201).json({ success: true, message: 'Your message has been sent successfully.' });
+    } catch (error) {
+        console.error('Contact message save error:', error.message);
+        res.status(500).json({ success: false, message: 'Unable to save your message right now. Please retry.' });
     }
 });
 
@@ -868,21 +891,51 @@ app.get('/api/admin/articles', authenticateToken, requireAdmin, async (req, res)
 
 app.post('/api/admin/articles', authenticateToken, requireAdmin, async (req, res) => {
     try {
-        const { title, shortDescription, content, category, status } = req.body;
+        const { title, shortDescription, summary, content, category, status, tags } = req.body;
         if (!title || !content) {
             return res.status(400).json({ success: false, message: 'Title and content are required' });
         }
         const newArt = await db.createArticle({
             title,
-            shortDescription: shortDescription || '',
+            shortDescription: shortDescription || summary || '',
             content,
             category: category || 'Education',
+            tags: Array.isArray(tags) ? tags : [],
             status: status || 'PUBLISHED',
             author: req.user.username || 'Admin'
         });
         res.status(201).json({ success: true, message: 'Article created successfully', article: newArt });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Error creating article' });
+    }
+});
+
+app.post('/api/admin/news/fetch', authenticateToken, requireAdmin, async (req, res) => {
+    if (!NEWS_API_KEY) {
+        return res.status(503).json({ success: false, message: 'News sync is not configured. Add NEWS_API_KEY to the backend environment.' });
+    }
+    try {
+        const response = await fetch(`https://newsapi.org/v2/everything?q=education%20OR%20exams%20OR%20technology&language=en&sortBy=publishedAt&pageSize=30&apiKey=${encodeURIComponent(NEWS_API_KEY)}`);
+        const payload = await response.json();
+        if (!response.ok || payload.status !== 'ok') {
+            return res.status(502).json({ success: false, message: payload.message || 'News provider request failed' });
+        }
+        const items = (payload.articles || []).filter(item => item.title && item.url).map(item => ({
+            title: item.title,
+            summary: item.description || '',
+            content: item.content || '',
+            url: item.url,
+            source: item.source && item.source.name ? item.source.name : 'News',
+            imageUrl: item.urlToImage || '',
+            category: /technology|science/i.test(`${item.title} ${item.description}`) ? 'Technology' : 'Education',
+            publishedAt: item.publishedAt ? new Date(item.publishedAt) : new Date(),
+            examRelevance: ['UPSC', 'GATE']
+        }));
+        const news = await db.saveNewsItems(items);
+        res.json({ success: true, message: `Fetched ${news.length} news items`, count: news.length });
+    } catch (error) {
+        console.error('News sync error:', error.message);
+        res.status(502).json({ success: false, message: 'Could not fetch news right now. Please retry later.' });
     }
 });
 
@@ -901,6 +954,21 @@ app.get('/api/admin/reports', authenticateToken, requireAdmin, async (req, res) 
         res.json({ success: true, reports });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Error fetching reports' });
+    }
+});
+
+app.patch('/api/admin/reports/:id', authenticateToken, requireAdmin, async (req, res) => {
+    try {
+        const status = String(req.body.status || '').toLowerCase();
+        if (!['pending', 'resolved'].includes(status)) {
+            return res.status(400).json({ success: false, message: 'Status must be pending or resolved' });
+        }
+        const report = await db.updateReportStatus(req.params.id, status);
+        if (!report) return res.status(404).json({ success: false, message: 'Report not found' });
+        res.json({ success: true, message: 'Report status updated', report });
+    } catch (error) {
+        console.error('Report update error:', error.message);
+        res.status(500).json({ success: false, message: 'Error updating report' });
     }
 });
 
