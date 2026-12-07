@@ -10,6 +10,8 @@ The service settings shown in Render should be:
 
 The build script is inside `frontend/scripts/` and writes a clean publish tree to `frontend/frontend/`, relative to the repository. These paths match Render's current service settings.
 
+If this Static Site was created manually (not from the Blueprint), add a **Rewrite** rule in Render Dashboard → Settings → Redirects/Rewrites: source `/*`, destination `/index.html`. This is needed for direct `/Admin/login` visits and page refreshes; the YAML rule is applied automatically to Blueprint-managed services. [Render rewrite docs](https://render.com/docs/redirects-rewrites)
+
 - `mynotes-web`: static frontend, built from `frontend/` and configured to call the existing backend.
 
 The backend URL is `https://mynotes-5jj4.onrender.com` and the existing frontend URL is `https://mynotes-ppq0.onrender.com`. If your deployed API URL differs, update `MYNOTES_API_URL` in the static-site environment and rebuild. Set the backend `FRONTEND_ORIGIN` to `https://mynotes-ppq0.onrender.com` (or allow this origin in CORS). Keep MongoDB and Cloudinary configured on that backend.

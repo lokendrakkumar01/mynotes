@@ -122,6 +122,7 @@ const adminLoginForm = document.getElementById('adminLoginForm');
 const adminUsernameInput = document.getElementById('adminUsername');
 const adminPasswordInput = document.getElementById('adminPassword');
 const adminLoginBackBtn = document.getElementById('adminLoginBackBtn');
+const adminLoginLink = document.getElementById('adminLoginLink');
 
 const adminDashboardViewContainer = document.getElementById('adminDashboardViewContainer');
 const refreshAdminStatsBtn = document.getElementById('refreshAdminStatsBtn');
@@ -192,6 +193,7 @@ let pendingDeleteId = null;
 let pendingReportNote = null;
 let activePreviewNote = null;
 let pendingPreviewNote = null;
+let activeEditNote = null;
 let bookmarkedIds = JSON.parse(localStorage.getItem('bookmarkedNotes') || '[]');
 let authToken = localStorage.getItem('authToken') || null;
 
@@ -452,6 +454,12 @@ function setupEventListeners() {
 
     // Admin Portal Form & Sub-tabs
     if (adminLoginForm) adminLoginForm.addEventListener('submit', handleAdminLogin);
+    if (adminLoginLink) adminLoginLink.addEventListener('click', (e) => {
+        e.preventDefault();
+        window.history.pushState({}, '', '/Admin/login');
+        showAppView();
+        switchNavTab('admin-login');
+    });
     if (adminLoginBackBtn) adminLoginBackBtn.addEventListener('click', () => {
         switchNavTab('feed');
         window.history.pushState({}, '', '/');
@@ -1094,6 +1102,13 @@ function renderSavedNotesFeed() {
 }
 
 // Build Rich Note Card Component
+function canEditNote(note) {
+    if (!note || !currentUser || currentUser.isGuest) return false;
+    if (currentUser.role === 'admin') return true;
+    const ownerId = note.uploaderId || note.userId;
+    return Boolean(ownerId && currentUser.id && String(ownerId) === String(currentUser.id));
+}
+
 function createNoteCardElement(note) {
     const card = document.createElement('div');
     card.className = 'file-card';
@@ -1138,10 +1153,11 @@ function createNoteCardElement(note) {
             <button type="button" class="btn btn-primary download-btn">
                 <i class="fas fa-download"></i> Download
             </button>
+            ${canEditNote(note) ? `
+            <button type="button" class="btn btn-outline edit-note-btn" title="Edit your note details" aria-label="Edit note">
+                <i class="fas fa-edit"></i> <span>Edit</span>
+            </button>` : ''}
             ${(currentUser && currentUser.role === 'admin') ? `
-            <button type="button" class="btn btn-outline edit-note-btn" title="Edit Note Details">
-                <i class="fas fa-edit"></i>
-            </button>
             <button type="button" class="btn btn-danger-outline delete-btn" title="Delete note">
                 <i class="fas fa-trash"></i>
             </button>` : ''}
@@ -2123,7 +2139,10 @@ async function handleAdminLogin(e) {
                 showNotification('This account does not have administrator access.', true);
             }
         } else {
-            showNotification(data.message || 'Admin login failed', true);
+            const message = response.status === 401
+                ? 'Invalid admin credentials. Check ADMIN_USERNAME, ADMIN_EMAIL, and ADMIN_PASSWORD in the backend Render environment.'
+                : (data.message || 'Admin login failed');
+            showNotification(message, true);
         }
     } catch (err) {
         showNotification(err.name === 'AbortError' ? 'Admin login timed out. Please retry.' : 'Could not reach the server during admin login.', true);
@@ -2273,13 +2292,14 @@ async function loadAdminNotes() {
 }
 
 function openEditNoteModal(note) {
-    if (!currentUser || currentUser.role !== 'admin') {
-        showNotification('Only admin can edit notes', true);
+    if (!canEditNote(note)) {
+        showNotification('Sign in as the note owner or an admin to edit this note.', true);
         return;
     }
     const editModal = document.getElementById('editNoteModal');
     if (!editModal) return;
     
+    activeEditNote = note;
     document.getElementById('editNoteId').value = note.id;
     document.getElementById('editNoteTitle').value = note.title || '';
     document.getElementById('editNoteEducation').value = note.educationLevel || 'Engineering';
@@ -2308,14 +2328,13 @@ async function handleEditNoteSubmit(e) {
         return;
     }
 
-    if (!currentUser || currentUser.role !== 'admin') {
-        showNotification('Only admin can edit notes', true);
+    if (!canEditNote(activeEditNote)) {
+        showNotification('Sign in as the note owner or an admin to edit this note.', true);
         return;
     }
 
     try {
-        const url = (currentUser && currentUser.role === 'admin') ? `${API_BASE_URL}/admin/notes/${noteId}` : `${API_BASE_URL}/files/${noteId}`;
-        const res = await fetch(url, {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/files/${noteId}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
             body: JSON.stringify({ title, educationLevel, branch, subject, semester, category, description })
@@ -2324,6 +2343,7 @@ async function handleEditNoteSubmit(e) {
         if (res.ok) {
             showNotification('Note document updated successfully!');
             document.getElementById('editNoteModal').classList.remove('active');
+            activeEditNote = null;
             loadSharedNotesFeed();
             if (currentUser && currentUser.role === 'admin') {
                 loadAdminNotes();

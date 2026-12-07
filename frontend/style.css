@@ -577,6 +577,18 @@ select.form-control {
     font-weight: 700;
 }
 
+.admin-entry-link {
+    margin-top: 16px;
+    font-size: 12px;
+}
+
+.admin-setup-hint {
+    margin-top: 8px;
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
 /* Upload Section */
 .upload-section {
     padding: 32px;

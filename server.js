@@ -760,13 +760,19 @@ app.delete('/api/files/:id', authenticateToken, requireAdmin, async (req, res) =
     }
 });
 
-// Edit Note Endpoint (Admin Only)
-app.patch('/api/files/:id', authenticateToken, requireAdmin, async (req, res) => {
+// Note owners may edit their own metadata; admins may edit any note.
+app.patch('/api/files/:id', authenticateToken, requireAuth, async (req, res) => {
     try {
         const file = await db.getFileById(req.params.id);
 
         if (!file) {
             return res.status(404).json({ success: false, message: 'Note not found' });
+        }
+
+        const isAdmin = req.user.role === 'admin';
+        const isOwner = String(file.uploaderId || file.userId || '') === String(req.user.id);
+        if (!isAdmin && !isOwner) {
+            return res.status(403).json({ success: false, message: 'You can only edit notes you uploaded.' });
         }
 
         const { title, subject, educationLevel, classLevel, branch, semester, category, description, tags } = req.body;
@@ -781,7 +787,10 @@ app.patch('/api/files/:id', authenticateToken, requireAdmin, async (req, res) =>
         if (description !== undefined) updateData.description = description;
         if (tags !== undefined) updateData.tags = Array.isArray(tags) ? tags : String(tags).split(',').map(t => t.trim());
 
-        const updatedFile = await db.updateFile(req.params.id, updateData, 'admin');
+        const updatedFile = await db.updateFile(req.params.id, updateData, isAdmin ? 'admin' : req.user.id);
+        if (!updatedFile) {
+            return res.status(403).json({ success: false, message: 'You can only edit notes you uploaded.' });
+        }
         res.json({ success: true, message: 'Note updated successfully', file: updatedFile });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Error updating note' });
