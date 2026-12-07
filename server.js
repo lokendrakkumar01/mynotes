@@ -15,9 +15,13 @@ const { db } = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+app.set('trust proxy', 1);
 const JWT_SECRET = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'local-development-only-change-before-deploy');
 if (!JWT_SECRET) throw new Error('JWT_SECRET must be configured in production');
 const NEWS_API_KEY = process.env.NEWS_API_KEY || '';
+const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
+const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
+const guideRequestWindows = new Map();
 
 // Configure Cloudinary API
 cloudinary.config({
@@ -103,7 +107,8 @@ function authenticateToken(req, res, next) {
                     id: user.id || user._id,
                     username: user.username,
                     email: user.email,
-                    role: user.role || 'user'
+                    role: user.role || 'user',
+                    profileImage: user.profile_image || user.profileImage || null
                 };
             } else {
                 req.user = null;
@@ -178,8 +183,62 @@ function getFileType(mimetype, originalname = '') {
     if (['.doc', '.docx'].includes(ext) || mimetype.includes('word')) return 'doc';
     if (['.ppt', '.pptx'].includes(ext) || mimetype.includes('presentation')) return 'ppt';
     if (['.xls', '.xlsx'].includes(ext) || mimetype.includes('spreadsheet') || mimetype.includes('excel')) return 'xls';
-    if (mimetype.startsWith('video/')) return 'video';
+    if (mimetype.startsWith('video/') || ['.mp4', '.webm', '.mov', '.m4v', '.ogg'].includes(ext)) return 'video';
     return 'other';
+}
+
+function buildAcademicFilename(originalName, metadata) {
+    const extension = path.extname(originalName || '').toLowerCase();
+    const originalBase = path.basename(originalName || 'study-resource', extension);
+    const labels = [
+        metadata.course,
+        metadata.classLevel !== 'N/A' ? metadata.classLevel : metadata.branch,
+        metadata.semester,
+        metadata.subject
+    ].filter(value => value && !['General', 'N/A', 'All Semesters'].includes(String(value).trim()));
+    const prefix = [...new Set(labels.map(value => String(value).trim()).filter(Boolean))].join(' - ');
+    const safePrefix = prefix.replace(/[<>:"/\\|?*\x00-\x1F]/g, ' ').replace(/\s+/g, ' ').trim();
+    const safeBase = String(originalBase || 'study-resource').replace(/[<>:"/\\|?*\x00-\x1F]/g, ' ').replace(/\s+/g, ' ').trim();
+    const availableBase = Math.max(8, 180 - extension.length - safePrefix.length - 3);
+    const fileLabel = `${safePrefix ? `${safePrefix} - ` : ''}${safeBase.slice(0, availableBase)}`.trim();
+    return `${fileLabel || 'study-resource'}${extension}`;
+}
+
+function validHttpUrl(value) {
+    try {
+        const url = new URL(String(value || '').trim());
+        return ['http:', 'https:'].includes(url.protocol) ? url.toString() : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+async function deleteCloudinaryAsset(file) {
+    if (!file || !file.cloudinaryId || !cloudinaryConfigured()) return;
+    const preferred = file.cloudinaryResourceType || (file.type === 'video' ? 'video' : (['pdf', 'doc', 'ppt', 'xls', 'txt'].includes(file.type) ? 'raw' : 'image'));
+    const types = [...new Set([preferred, 'raw', 'image', 'video'])];
+    for (const resource_type of types) {
+        try {
+            const result = await cloudinary.uploader.destroy(file.cloudinaryId, {
+                resource_type,
+                type: file.cloudinaryDeliveryType || 'upload',
+                invalidate: true
+            });
+            if (result.result === 'ok') return;
+        } catch (error) {
+            console.warn('Cloudinary cleanup attempt failed:', error.message);
+        }
+    }
+}
+
+async function cleanupDeletedFile(file) {
+    await deleteCloudinaryAsset(file);
+    const storedName = file && (file.filename || (file.path ? path.basename(file.path) : ''));
+    if (!storedName) return;
+    const uploadRoot = path.resolve(uploadsDir);
+    const localPath = path.resolve(uploadRoot, path.basename(storedName));
+    if (!localPath.startsWith(`${uploadRoot}${path.sep}`) || !fs.existsSync(localPath)) return;
+    if (fs.statSync(localPath).isFile()) fs.unlinkSync(localPath);
 }
 
 // ==========================================
@@ -205,6 +264,9 @@ app.post('/api/auth/register', async (req, res) => {
 
         if (!username || !email || !password) {
             return res.status(400).json({ success: false, message: 'Username, email, and password are required' });
+        }
+        if (profileImage && (!/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(profileImage) || profileImage.length > 1_500_000)) {
+            return res.status(400).json({ success: false, message: 'Choose a PNG, JPEG, WEBP, or GIF photo under 1 MB.' });
         }
 
         const existingUsername = await db.getUserByUsername(username);
@@ -300,6 +362,22 @@ app.get('/api/auth/me', authenticateToken, requireAuth, (req, res) => {
     res.json({ success: true, user: req.user });
 });
 
+app.patch('/api/auth/profile-image', authenticateToken, requireAuth, async (req, res) => {
+    const profileImage = String(req.body.profileImage || '');
+    const validImage = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(profileImage);
+    if (!validImage || profileImage.length > 1_500_000) {
+        return res.status(400).json({ success: false, message: 'Choose a PNG, JPEG, WEBP, or GIF image under 1 MB.' });
+    }
+    try {
+        const user = await db.updateUserProfileImage(req.user.id, profileImage);
+        if (!user) return res.status(404).json({ success: false, message: 'Account not found.' });
+        res.json({ success: true, user: { id: user.id || user._id, username: user.username, email: user.email, role: user.role || 'user', profileImage: user.profileImage || user.profile_image || null } });
+    } catch (error) {
+        console.error('Profile image update error:', error.message);
+        res.status(500).json({ success: false, message: 'Could not save your profile photo. Please retry.' });
+    }
+});
+
 // GET Shared Notes with Multi-Criteria Advanced Filtering & Search
 app.get('/api/files', authenticateToken, async (req, res) => {
     try {
@@ -325,7 +403,7 @@ app.get('/api/files', authenticateToken, async (req, res) => {
 });
 
 // Upload Notes with Full Academic Metadata
-app.post('/api/files/upload', authenticateToken, upload.array('files', 10), async (req, res) => {
+app.post('/api/files/upload', authenticateToken, requireAuth, upload.array('files', 10), async (req, res) => {
     try {
         if (!req.files || req.files.length === 0) {
             return res.status(400).json({ success: false, message: 'No files were selected for upload' });
@@ -359,12 +437,14 @@ app.post('/api/files/upload', authenticateToken, upload.array('files', 10), asyn
             const fileData = {
                 id: Date.now().toString() + '-' + Math.random().toString(36).substring(2, 9),
                 title: title || file.originalname,
-                name: file.originalname,
+                name: buildAcademicFilename(file.originalname, { course, classLevel, branch, semester, subject }),
                 filename: file.filename,
                 url: cloudRes ? cloudRes.secure_url : `/uploads/${file.filename}`,
                 cloudinaryId: cloudRes ? cloudRes.public_id : null,
                 cloudinaryResourceType: cloudRes ? cloudRes.resource_type : null,
                 cloudinaryDeliveryType: cloudRes ? cloudRes.type : null,
+                resourceKind: 'file',
+                resourceUrl: '',
                 type: fileType,
                 size: file.size,
                 mimetype: file.mimetype,
@@ -407,6 +487,138 @@ app.post('/api/files/upload', authenticateToken, upload.array('files', 10), asyn
         for (const file of req.files || []) {
             try { fs.unlinkSync(file.path); } catch (_) { /* already removed */ }
         }
+    }
+});
+
+// Add a video or learning website as a searchable, editable library resource.
+app.post('/api/resources', authenticateToken, requireAuth, async (req, res) => {
+    try {
+        const type = String(req.body.type || '').toLowerCase();
+        const title = String(req.body.title || '').trim();
+        const url = validHttpUrl(req.body.url);
+        if (!['video', 'link'].includes(type)) {
+            return res.status(400).json({ success: false, message: 'Resource type must be video or link.' });
+        }
+        if (!title || title.length > 180) {
+            return res.status(400).json({ success: false, message: 'Add a title up to 180 characters.' });
+        }
+        if (!url) return res.status(400).json({ success: false, message: 'Enter a valid http or https URL.' });
+
+        const metadata = {
+            educationLevel: String(req.body.educationLevel || 'Engineering'),
+            classLevel: String(req.body.classLevel || 'N/A'),
+            stream: String(req.body.stream || 'N/A'),
+            course: String(req.body.course || 'B.Tech'),
+            branch: String(req.body.branch || 'General'),
+            year: String(req.body.year || 'N/A'),
+            semester: String(req.body.semester || 'All Semesters'),
+            subject: String(req.body.subject || 'General'),
+            category: String(req.body.category || (type === 'video' ? 'Video Lesson' : 'Website Resource')),
+            academicYear: String(req.body.academicYear || ''),
+            description: String(req.body.description || '').slice(0, 2000),
+            tags: String(req.body.tags || '').split(',').map(tag => tag.trim()).filter(Boolean).slice(0, 20)
+        };
+        const resource = await db.createFile({
+            id: `resource-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            title,
+            name: buildAcademicFilename(title, metadata),
+            filename: null,
+            url,
+            resourceKind: 'external',
+            resourceUrl: url,
+            type,
+            size: 0,
+            mimetype: type === 'video' ? 'video/external' : 'text/html',
+            ...metadata,
+            uploaderId: req.user.id,
+            uploader: req.user.username,
+            uploaderEmail: req.user.email || '',
+            downloadCount: 0,
+            uploadDate: new Date()
+        });
+        res.status(201).json({ success: true, message: 'Resource added to the study library.', resource });
+    } catch (error) {
+        console.error('External resource create error:', error.message);
+        res.status(500).json({ success: false, message: 'Could not add this resource. Please retry.' });
+    }
+});
+
+function builtInGuideReply(question) {
+    const text = String(question || '').toLowerCase();
+    if (/upload|file|document|pdf|notes/.test(text)) {
+        return 'Notes add karne ke liye **Upload Notes** kholen, education level, class/branch, semester aur subject select karein, phir title aur file add karein. File name mein course, branch, semester aur subject automatically prefix hote hain; upload ke baad owner/Admin ise edit kar sakte hain.';
+    }
+    if (/video|youtube|vimeo|website|link/.test(text)) {
+        return 'Upload Notes section mein **Add video** ya **Add website** mode chun kar URL, course details aur title bhar dein. Resource library mein course/subject tags ke saath dikhega; video preview aur website open action available hai.';
+    }
+    if (/preview|watch|view/.test(text)) {
+        return 'Kisi card par **Preview/Watch** dabayein. Document preview ke liye sign-in chahiye; YouTube/Vimeo videos player mein khulte hain, aur websites safe new tab mein open hoti hain.';
+    }
+    if (/admin|delete|edit|moderation/.test(text)) {
+        return 'Admin ke liye `/Admin/login` kholen. Dashboard → **Note Moderation** mein search, edit aur delete all uploaded documents, videos aur website links kar sakte hain.';
+    }
+    if (/course|class|branch|semester|student|search|filter/.test(text)) {
+        return 'Har resource card par education level, course/branch, semester, subject aur uploader show hote hain. Search box mein title, student, course ya subject likhein; filters se level, branch aur semester narrow down karein.';
+    }
+    if (/download/.test(text)) {
+        return 'Document card ka **Download** button original file download karta hai. Video aur website links source URL se play/open hote hain; unhe file download ke roop mein store nahi kiya jata.';
+    }
+    return 'MyNotes students ko course-wise notes, videos aur learning websites dhoondhne aur share karne deta hai. Aap upload, course search, preview, download ya admin moderation ke baare mein pooch sakte hain.';
+}
+
+app.post('/api/assistant/guide', async (req, res) => {
+    const now = Date.now();
+    const key = req.ip || req.socket.remoteAddress || 'unknown';
+    const recent = (guideRequestWindows.get(key) || []).filter(time => now - time < 60_000);
+    if (guideRequestWindows.size > 1000) {
+        for (const [ip, timestamps] of guideRequestWindows) {
+            if (!timestamps.some(time => now - time < 60_000)) guideRequestWindows.delete(ip);
+        }
+    }
+    if (recent.length >= 12) {
+        return res.status(429).json({ success: false, message: 'Please wait a minute before asking more questions.' });
+    }
+    recent.push(now);
+    guideRequestWindows.set(key, recent);
+
+    const rawMessages = Array.isArray(req.body.messages) ? req.body.messages.slice(-8) : [];
+    const messages = rawMessages
+        .filter(item => item && ['user', 'assistant'].includes(item.role) && typeof item.content === 'string')
+        .map(item => ({ role: item.role, content: item.content.trim().slice(0, 1000) }))
+        .filter(item => item.content);
+    const question = [...messages].reverse().find(item => item.role === 'user')?.content || '';
+    if (!question) return res.status(400).json({ success: false, message: 'Ask a question about the MyNotes project.' });
+
+    if (!OPENAI_API_KEY) {
+        return res.json({ success: true, reply: builtInGuideReply(question), mode: 'built-in' });
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 18_000);
+    try {
+        const response = await fetch('https://api.openai.com/v1/responses', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${OPENAI_API_KEY}` },
+            body: JSON.stringify({
+                model: OPENAI_MODEL,
+                instructions: 'You are MyNotes Guide, a concise assistant for the MyNotes academic notes sharing project. Explain how students use course filters, upload files, add video/website resources, preview and download, and how admins moderate resources. Stay within this project. Never ask for or reveal passwords, API keys, or private information. Uploaded documents are not available to you.',
+                input: messages
+            }),
+            signal: controller.signal
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error?.message || `AI provider HTTP ${response.status}`);
+        const reply = payload.output_text || (payload.output || [])
+            .flatMap(item => item.content || [])
+            .filter(item => item.type === 'output_text')
+            .map(item => item.text)
+            .join('\n').trim();
+        return res.json({ success: true, reply: reply || builtInGuideReply(question), mode: reply ? 'ai' : 'built-in' });
+    } catch (error) {
+        console.warn('Guide AI fallback:', error.name === 'AbortError' ? 'timeout' : error.message);
+        return res.json({ success: true, reply: builtInGuideReply(question), mode: 'built-in' });
+    } finally {
+        clearTimeout(timeout);
     }
 });
 
@@ -513,6 +725,10 @@ app.get('/api/files/:id/download', async (req, res) => {
             return res.status(404).json({ success: false, message: 'Note file not found' });
         }
 
+        if (file.resourceKind === 'external') {
+            return res.status(409).json({ success: false, message: 'This is an external learning resource. Open it from the study library instead of downloading it.' });
+        }
+
         await db.incrementDownloadCount(req.params.id);
 
         const originalName = file.name || file.title || 'note_document';
@@ -559,6 +775,10 @@ app.get('/api/files/:id/view', async (req, res) => {
 
         if (!file) {
             return res.status(404).send('Note file not found');
+        }
+
+        if (file.resourceKind === 'external') {
+            return res.status(409).type('text/plain').send('This is an external resource. Open its source URL from the study library.');
         }
 
         const originalName = file.name || file.title || 'note_document';
@@ -728,8 +948,8 @@ app.post('/api/contact', authenticateToken, async (req, res) => {
     }
 });
 
-// Delete Note (Admin Only)
-app.delete('/api/files/:id', authenticateToken, requireAdmin, async (req, res) => {
+// Owners may delete their own notes; admins may moderate any note.
+app.delete('/api/files/:id', authenticateToken, requireAuth, async (req, res) => {
     try {
         const file = await db.getFileById(req.params.id);
 
@@ -737,22 +957,15 @@ app.delete('/api/files/:id', authenticateToken, requireAdmin, async (req, res) =
             return res.status(404).json({ success: false, message: 'Note not found' });
         }
 
-        const deletedFile = await db.deleteFile(req.params.id, 'admin');
-
-        if (deletedFile) {
-            if (deletedFile.cloudinaryId) {
-                try {
-                    await cloudinary.uploader.destroy(deletedFile.cloudinaryId, { resource_type: 'raw' });
-                    await cloudinary.uploader.destroy(deletedFile.cloudinaryId, { resource_type: 'image' });
-                } catch (cErr) {}
-            }
-
-            const filenameOnDisk = deletedFile.filename || path.basename(deletedFile.path || '');
-            const filePath = path.join(uploadsDir, filenameOnDisk);
-            if (fs.existsSync(filePath)) {
-                fs.unlinkSync(filePath);
-            }
+        const isAdmin = req.user.role === 'admin';
+        const isOwner = String(file.uploaderId || file.userId || '') === String(req.user.id);
+        if (!isAdmin && !isOwner) {
+            return res.status(403).json({ success: false, message: 'You can only delete notes you uploaded.' });
         }
+
+        const deletedFile = await db.deleteFile(req.params.id, isAdmin ? 'admin' : req.user.id);
+        if (!deletedFile) return res.status(403).json({ success: false, message: 'You can only delete notes you uploaded.' });
+        await cleanupDeletedFile(deletedFile);
 
         res.json({ success: true, message: 'Note deleted successfully' });
     } catch (error) {
@@ -775,7 +988,7 @@ app.patch('/api/files/:id', authenticateToken, requireAuth, async (req, res) => 
             return res.status(403).json({ success: false, message: 'You can only edit notes you uploaded.' });
         }
 
-        const { title, subject, educationLevel, classLevel, branch, semester, category, description, tags } = req.body;
+        const { title, subject, educationLevel, classLevel, stream, course, year, academicYear, branch, semester, category, description, tags } = req.body;
         const updateData = {};
         if (req.body.name !== undefined) {
             const name = String(req.body.name).trim().replace(/[\\/]/g, '_');
@@ -789,10 +1002,23 @@ app.patch('/api/files/:id', authenticateToken, requireAuth, async (req, res) => 
             }
             updateData.name = path.basename(name) + (originalExtension && !requestedExtension ? originalExtension : '');
         }
+        if (req.body.resourceUrl !== undefined) {
+            if (file.resourceKind !== 'external') {
+                return res.status(400).json({ success: false, message: 'Only external video and website resources have an editable source URL.' });
+            }
+            const resourceUrl = validHttpUrl(req.body.resourceUrl);
+            if (!resourceUrl) return res.status(400).json({ success: false, message: 'Enter a valid http or https URL.' });
+            updateData.resourceUrl = resourceUrl;
+            updateData.url = resourceUrl;
+        }
         if (title !== undefined) updateData.title = title;
         if (subject !== undefined) updateData.subject = subject;
         if (educationLevel !== undefined) updateData.educationLevel = educationLevel;
         if (classLevel !== undefined) updateData.classLevel = classLevel;
+        if (stream !== undefined) updateData.stream = stream;
+        if (course !== undefined) updateData.course = course;
+        if (year !== undefined) updateData.year = year;
+        if (academicYear !== undefined) updateData.academicYear = academicYear;
         if (branch !== undefined) updateData.branch = branch;
         if (semester !== undefined) updateData.semester = semester;
         if (category !== undefined) updateData.category = category;
@@ -867,12 +1093,23 @@ app.get('/api/admin/notes', authenticateToken, requireAdmin, async (req, res) =>
 
 app.patch('/api/admin/notes/:id', authenticateToken, requireAdmin, async (req, res) => {
     try {
-        const { title, subject, educationLevel, classLevel, branch, semester, category, description, tags } = req.body;
+        const { title, subject, educationLevel, classLevel, stream, course, year, academicYear, branch, semester, category, description, tags } = req.body;
         const updateData = {};
+        if (req.body.name !== undefined) updateData.name = String(req.body.name).trim().slice(0, 180);
+        if (req.body.resourceUrl !== undefined) {
+            const resourceUrl = validHttpUrl(req.body.resourceUrl);
+            if (!resourceUrl) return res.status(400).json({ success: false, message: 'Enter a valid http or https URL.' });
+            updateData.resourceUrl = resourceUrl;
+            updateData.url = resourceUrl;
+        }
         if (title !== undefined) updateData.title = title;
         if (subject !== undefined) updateData.subject = subject;
         if (educationLevel !== undefined) updateData.educationLevel = educationLevel;
         if (classLevel !== undefined) updateData.classLevel = classLevel;
+        if (stream !== undefined) updateData.stream = stream;
+        if (course !== undefined) updateData.course = course;
+        if (year !== undefined) updateData.year = year;
+        if (academicYear !== undefined) updateData.academicYear = academicYear;
         if (branch !== undefined) updateData.branch = branch;
         if (semester !== undefined) updateData.semester = semester;
         if (category !== undefined) updateData.category = category;
@@ -888,13 +1125,10 @@ app.patch('/api/admin/notes/:id', authenticateToken, requireAdmin, async (req, r
 
 app.delete('/api/admin/notes/:id', authenticateToken, requireAdmin, async (req, res) => {
     try {
+        const existingFile = await db.getFileById(req.params.id);
+        if (!existingFile) return res.status(404).json({ success: false, message: 'Note not found' });
         const deletedFile = await db.deleteFile(req.params.id, 'admin');
-        if (deletedFile && deletedFile.cloudinaryId) {
-            try {
-                await cloudinary.uploader.destroy(deletedFile.cloudinaryId, { resource_type: 'raw' });
-                await cloudinary.uploader.destroy(deletedFile.cloudinaryId, { resource_type: 'image' });
-            } catch (e) {}
-        }
+        if (deletedFile) await cleanupDeletedFile(deletedFile);
         res.json({ success: true, message: 'Note deleted by admin' });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Error deleting note' });

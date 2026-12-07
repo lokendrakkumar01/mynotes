@@ -345,6 +345,30 @@ body::after {
     object-fit: cover;
 }
 
+.profile-photo-change {
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    display: inline-grid;
+    place-items: center;
+    margin-left: -12px;
+    margin-right: 2px;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    color: var(--primary);
+    background: var(--bg-surface);
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+}
+
+.profile-photo-change:hover,
+.profile-photo-change:focus-visible {
+    color: #fff;
+    background: var(--accent);
+}
+
+.profile-photo-change[hidden] { display: none; }
+
 .user-details {
     display: flex;
     flex-direction: column;
@@ -864,6 +888,7 @@ select.form-control {
 .ppt { background: linear-gradient(135deg, #fb923c 0%, #f97316 100%); }
 .xls { background: linear-gradient(135deg, #a3e635 0%, #84cc16 100%); }
 .video { background: linear-gradient(135deg, #a855f7 0%, #8b5cf6 100%); }
+.link { background: var(--accent-gradient); }
 .other { background: linear-gradient(135deg, #94a3b8 0%, #64748b 100%); }
 
 .file-title-block {
@@ -905,6 +930,63 @@ select.form-control {
 .badge-semester { background: rgba(245, 158, 11, 0.15); color: #d97706; }
 .badge-course { background: var(--accent-light); color: var(--accent); }
 .badge-size { background: var(--border); color: var(--text-secondary); }
+.badge-resource { background: var(--primary-light); color: var(--primary); }
+
+.course-context {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    margin: -2px 0 12px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.5;
+}
+.course-context i { color: var(--accent); margin-top: 2px; }
+.admin-document-name { display: block; margin-top: 4px; color: var(--text-muted); font-size: 11px; font-weight: 500; }
+.admin-notes-search { margin-top: 12px; max-width: 560px; }
+
+.resource-mode-switch { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 18px; }
+.resource-mode-btn {
+    min-height: 44px; padding: 10px 16px; border: 1px solid var(--border); border-radius: var(--radius-full);
+    background: var(--bg-surface); color: var(--text-secondary); font-weight: 700; cursor: pointer; transition: var(--transition);
+}
+.resource-mode-btn:hover, .resource-mode-btn.active { color: #fff; border-color: transparent; background: var(--primary-gradient); box-shadow: var(--shadow-glow); }
+.external-resource-form { margin-top: 18px; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); }
+.external-resource-intro { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; color: var(--primary); }
+.external-resource-intro > i { font-size: 23px; color: var(--accent); }
+.external-resource-intro p { margin-top: 4px; color: var(--text-muted); font-size: 13px; }
+.external-resource-form[hidden], #fileUploadMode[hidden] { display: none !important; }
+.external-open-btn { justify-content: center; }
+
+.external-preview-card { display: grid; justify-items: center; gap: 14px; padding: 24px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-main); text-align: center; }
+.external-preview-card > i { font-size: 38px; color: var(--accent); }
+.external-preview-card p { color: var(--text-secondary); line-height: 1.6; }
+.external-video-frame { width: 100%; aspect-ratio: 16 / 9; max-height: 70vh; border: 0; border-radius: var(--radius-sm); background: #0f172a; }
+
+.guide-assistant-launcher {
+    position: fixed; right: 22px; bottom: 22px; z-index: 9998; min-height: 54px; padding: 0 18px;
+    display: inline-flex; align-items: center; gap: 9px; border: 0; border-radius: 999px;
+    background: var(--primary-gradient); color: #fff; font: inherit; font-weight: 800; cursor: pointer; box-shadow: var(--shadow-lg);
+}
+.guide-assistant-launcher i { color: #99f6e4; }
+.guide-assistant { position: fixed; right: 22px; bottom: 88px; z-index: 9999; width: min(390px, calc(100vw - 24px)); max-height: min(620px, calc(100dvh - 112px)); overflow: hidden; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 20px; background: var(--bg-surface); color: var(--text-primary); box-shadow: var(--shadow-lg); }
+.guide-assistant[hidden] { display: none !important; }
+.guide-assistant-header { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; color: #fff; background: var(--primary-gradient); }
+.guide-assistant-header > div { display: flex; align-items: center; gap: 10px; }
+.guide-assistant-header small { display: block; margin-top: 2px; color: rgba(255,255,255,.75); }
+.guide-assistant-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: rgba(255,255,255,.16); }
+.guide-assistant-close { width: 38px; height: 38px; border: 0; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; cursor: pointer; }
+.guide-assistant-messages { min-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 16px; }
+.guide-message { max-width: 90%; padding: 11px 13px; border-radius: 14px; font-size: 13px; line-height: 1.55; white-space: pre-wrap; }
+.guide-message.assistant { align-self: flex-start; background: var(--bg-main); border: 1px solid var(--border); }
+.guide-message.user { align-self: flex-end; color: #fff; background: var(--primary-gradient); }
+.guide-assistant-prompts { display: flex; gap: 7px; overflow-x: auto; padding: 0 12px 10px; }
+.guide-assistant-prompts button { flex: 0 0 auto; padding: 7px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-surface); color: var(--primary); font-size: 11px; font-weight: 700; cursor: pointer; }
+.guide-assistant-form { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
+.guide-assistant-form input { min-width: 0; flex: 1; padding: 11px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-main); color: var(--text-primary); font: inherit; font-size: 13px; }
+.guide-assistant-form button { width: 44px; border: 0; border-radius: 12px; background: var(--primary); color: #fff; cursor: pointer; }
+.guide-assistant-privacy { padding: 0 14px 12px; color: var(--text-muted); font-size: 10px; line-height: 1.4; }
 
 .note-description {
     font-size: 13px;

@@ -28,6 +28,8 @@ const loginRequirementMessage = document.getElementById('loginRequirementMessage
 
 const headerProfilePlaceholder = document.getElementById('headerProfilePlaceholder');
 const headerProfileImage = document.getElementById('headerProfileImage');
+const headerProfileImageInput = document.getElementById('headerProfileImageInput');
+const headerProfilePhotoBtn = document.getElementById('headerProfilePhotoBtn');
 const userName = document.getElementById('userName');
 const userEmail = document.getElementById('userEmail');
 const logoutBtn = document.getElementById('logoutBtn');
@@ -71,6 +73,12 @@ const noteTitle = document.getElementById('noteTitle');
 const noteTags = document.getElementById('noteTags');
 const academicYear = document.getElementById('academicYear');
 const noteDescription = document.getElementById('noteDescription');
+const resourceModeButtons = document.querySelectorAll('[data-resource-mode]');
+const fileUploadMode = document.getElementById('fileUploadMode');
+const externalResourceForm = document.getElementById('externalResourceForm');
+const resourceUrlInput = document.getElementById('resourceUrlInput');
+const externalResourceHeading = document.getElementById('externalResourceHeading');
+const externalResourceHelp = document.getElementById('externalResourceHelp');
 
 const uploadArea = document.getElementById('uploadArea');
 const fileInput = document.getElementById('fileInput');
@@ -145,11 +153,19 @@ const adminPanelNews = document.getElementById('adminPanelNews');
 
 const adminUsersTableBody = document.getElementById('adminUsersTableBody');
 const adminNotesTableBody = document.getElementById('adminNotesTableBody');
+const adminNotesSearch = document.getElementById('adminNotesSearch');
 const adminReportsTableBody = document.getElementById('adminReportsTableBody');
 const adminArticleForm = document.getElementById('adminArticleForm');
 const adminArticlesList = document.getElementById('adminArticlesList');
 const adminNewsList = document.getElementById('adminNewsList');
 const adminSyncNewsBtn = document.getElementById('adminSyncNewsBtn');
+
+const guideAssistantLauncher = document.getElementById('guideAssistantLauncher');
+const guideAssistant = document.getElementById('guideAssistant');
+const guideAssistantClose = document.getElementById('guideAssistantClose');
+const guideAssistantForm = document.getElementById('guideAssistantForm');
+const guideAssistantInput = document.getElementById('guideAssistantInput');
+const guideAssistantMessages = document.getElementById('guideAssistantMessages');
 
 // Modals
 const previewModal = document.getElementById('previewModal');
@@ -179,6 +195,7 @@ const notificationIcon = document.getElementById('notificationIcon');
 
 // Application State
 let currentUser = null;
+let selectedProfileImageData = '';
 let notesFeed = [];
 let pendingFiles = [];
 let activeView = 'feed'; // 'feed', 'school', 'engineering', 'subjects', 'saved', 'upload'
@@ -194,6 +211,9 @@ let pendingReportNote = null;
 let activePreviewNote = null;
 let pendingPreviewNote = null;
 let activeEditNote = null;
+let activeResourceType = 'file';
+let adminNotesCache = [];
+let guideConversation = [];
 let bookmarkedIds = JSON.parse(localStorage.getItem('bookmarkedNotes') || '[]');
 let authToken = localStorage.getItem('authToken') || null;
 
@@ -297,6 +317,7 @@ async function verifyUserSession() {
             currentUser = data.user;
             localStorage.setItem('currentUser', JSON.stringify(currentUser));
             updateRoleUI();
+            renderProfilePhoto();
             // Re-render feed so edit/delete buttons reflect correct role from server
             if (notesFeed.length > 0) {
                 renderNotesFeed();
@@ -376,6 +397,8 @@ function setupEventListeners() {
     // Profile upload
     if (profileUploadBtn) profileUploadBtn.addEventListener('click', () => profileImageInput.click());
     if (profileImageInput) profileImageInput.addEventListener('change', handleProfilePhotoSelected);
+    if (headerProfilePhotoBtn) headerProfilePhotoBtn.addEventListener('click', () => headerProfileImageInput?.click());
+    if (headerProfileImageInput) headerProfileImageInput.addEventListener('change', handleProfilePhotoSelected);
 
     // Theme & Contact
     if (themeToggle) themeToggle.addEventListener('click', toggleTheme);
@@ -410,6 +433,8 @@ function setupEventListeners() {
     if (fileInput) fileInput.addEventListener('change', (e) => handleFilesSelected(e.target.files));
     if (startUploadBtn) startUploadBtn.addEventListener('click', processFileUploads);
     if (cancelSelectionBtn) cancelSelectionBtn.addEventListener('click', clearPendingSelection);
+    resourceModeButtons.forEach(button => button.addEventListener('click', () => setResourceMode(button.dataset.resourceMode)));
+    if (externalResourceForm) externalResourceForm.addEventListener('submit', handleExternalResourceSubmit);
 
     // Search, Filter & Sort listeners
     if (searchInput) {
@@ -466,6 +491,7 @@ function setupEventListeners() {
         window.history.pushState({}, '', '/');
     });
     if (refreshAdminStatsBtn) refreshAdminStatsBtn.addEventListener('click', loadAdminDashboard);
+    if (adminNotesSearch) adminNotesSearch.addEventListener('input', () => renderAdminNotesTable(adminNotesCache));
     if (adminArticleForm) adminArticleForm.addEventListener('submit', handleCreateArticle);
     if (adminSyncNewsBtn) adminSyncNewsBtn.addEventListener('click', handleSyncNews);
 
@@ -484,6 +510,115 @@ function setupEventListeners() {
     if (adminSubTabReports) adminSubTabReports.addEventListener('click', () => switchAdminPanel('reports'));
     if (adminSubTabArticles) adminSubTabArticles.addEventListener('click', () => switchAdminPanel('articles'));
     if (adminSubTabNews) adminSubTabNews.addEventListener('click', () => switchAdminPanel('news'));
+
+    if (guideAssistantLauncher) guideAssistantLauncher.addEventListener('click', openGuideAssistant);
+    if (guideAssistantClose) guideAssistantClose.addEventListener('click', closeGuideAssistant);
+    if (guideAssistantForm) guideAssistantForm.addEventListener('submit', sendGuideQuestion);
+    document.querySelectorAll('[data-guide-prompt]').forEach(button => {
+        button.addEventListener('click', () => sendGuideQuestion(null, button.dataset.guidePrompt));
+    });
+}
+
+function setResourceMode(mode) {
+    activeResourceType = ['file', 'video', 'link'].includes(mode) ? mode : 'file';
+    resourceModeButtons.forEach(button => button.classList.toggle('active', button.dataset.resourceMode === activeResourceType));
+    if (fileUploadMode) fileUploadMode.hidden = activeResourceType !== 'file';
+    if (externalResourceForm) externalResourceForm.hidden = activeResourceType === 'file';
+    if (externalResourceHeading) externalResourceHeading.textContent = activeResourceType === 'video' ? 'Add a learning video' : 'Add a learning website';
+    if (externalResourceHelp) externalResourceHelp.textContent = activeResourceType === 'video'
+        ? 'Paste a YouTube, Vimeo, or direct video URL. Course details below will be attached.'
+        : 'Paste a trusted article, course, or learning website URL.';
+    if (resourceUrlInput) {
+        resourceUrlInput.placeholder = activeResourceType === 'video' ? 'https://youtube.com/watch?v=…' : 'https://example.com/learning-resource';
+        resourceUrlInput.value = '';
+    }
+}
+
+function getCourseLabel(level = educationLevel?.value, cls = classLevel?.value, stream = streamSelect?.value) {
+    if (level === 'Diploma') return 'Diploma / Polytechnic';
+    if (level === 'School') return [cls, stream && stream !== 'N/A' ? stream : ''].filter(Boolean).join(' ');
+    if (String(level || '').startsWith('Class ')) return level;
+    if (level === 'Postgraduate') return 'Postgraduate';
+    if (level === 'Other') return 'Other Program';
+    return 'B.Tech / B.E.';
+}
+
+function getUploadBranch() {
+    if (branchGroup?.style.display === 'none') return 'General';
+    if (branchSelect?.value === 'Other Branch') return customBranchInput?.value.trim() || 'Custom Branch';
+    return branchSelect?.value || 'General';
+}
+
+function getUploadSubject() {
+    if (noteSubject?.value === '+ Add Custom Subject...') return customSubjectInput?.value.trim() || 'Custom Subject';
+    return noteSubject?.value || 'General';
+}
+
+function getUploadMetadata() {
+    const level = educationLevel?.value || 'Engineering';
+    const classValue = level.startsWith('Class ') ? level : (classLevelGroup?.style.display !== 'none' ? classLevel?.value : 'N/A');
+    const streamValue = streamGroup?.style.display !== 'none' ? streamSelect?.value : 'N/A';
+    const course = getCourseLabel(level, classValue, streamValue);
+    return {
+        educationLevel: level,
+        classLevel: classValue || 'N/A',
+        stream: streamValue || 'N/A',
+        course,
+        branch: getUploadBranch(),
+        year: noteYear?.value || 'N/A',
+        semester: noteSemester?.value || 'All Semesters',
+        subject: getUploadSubject(),
+        category: noteCategory?.value || 'Class Notes',
+        academicYear: academicYear?.value.trim() || '',
+        tags: noteTags?.value.trim() || '',
+        description: noteDescription?.value.trim() || ''
+    };
+}
+
+async function handleExternalResourceSubmit(event) {
+    event.preventDefault();
+    if (!authToken || !currentUser || currentUser.isGuest) {
+        if (loginRequirementMessage) {
+            loginRequirementMessage.textContent = 'Sign in to add videos and website links to the course library.';
+            loginRequirementMessage.hidden = false;
+        }
+        showLoginView();
+        return;
+    }
+
+    const metadata = getUploadMetadata();
+    const url = resourceUrlInput?.value.trim();
+    let title = noteTitle?.value.trim();
+    if (!title && url) {
+        try { title = new URL(url).hostname.replace(/^www\./, ''); } catch (_) {}
+    }
+    if (!title || !url) {
+        showNotification('Enter a resource title and valid URL first.', true);
+        return;
+    }
+
+    const submitButton = externalResourceForm.querySelector('button[type="submit"]');
+    submitButton.disabled = true;
+    submitButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Adding resource…';
+    try {
+        const response = await fetchWithTimeout(`${API_BASE_URL}/resources`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+            body: JSON.stringify({ ...metadata, title, url, type: activeResourceType })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || `Could not add resource (HTTP ${response.status}).`);
+        showNotification(data.message || 'Resource added to the study library.');
+        noteTitle.value = '';
+        externalResourceForm.reset();
+        switchNavTab('feed');
+        await loadSharedNotesFeed();
+    } catch (error) {
+        showNotification(error.message || 'Could not add resource. Check the URL and try again.', true);
+    } finally {
+        submitButton.disabled = false;
+        submitButton.innerHTML = '<i class="fas fa-plus-circle"></i> Add to library';
+    }
 }
 
 function switchAdminPanel(panelName) {
@@ -767,7 +902,7 @@ async function handleRegister(e) {
         const response = await fetchWithTimeout(`${API_BASE_URL}/auth/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username, email, password })
+            body: JSON.stringify({ username, email, password, ...(selectedProfileImageData ? { profileImage: selectedProfileImageData } : {}) })
         });
         const data = await response.json();
 
@@ -800,6 +935,14 @@ function handleLogout() {
     authToken = null;
     localStorage.removeItem('currentUser');
     localStorage.removeItem('authToken');
+    selectedProfileImageData = '';
+    if (profileImage) {
+        profileImage.removeAttribute('src');
+        profileImage.style.display = 'none';
+    }
+    if (profilePlaceholder) profilePlaceholder.style.display = 'grid';
+    if (profileImageInput) profileImageInput.value = '';
+    if (headerProfileImageInput) headerProfileImageInput.value = '';
     showLoginView();
     showNotification('Logged out successfully');
 }
@@ -807,13 +950,56 @@ function handleLogout() {
 function handleProfilePhotoSelected(e) {
     const file = e.target.files[0];
     if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type) || file.size > 1024 * 1024) {
+        showNotification('Choose a PNG, JPEG, WEBP, or GIF photo under 1 MB.', true);
+        e.target.value = '';
+        return;
+    }
     const reader = new FileReader();
-    reader.onload = (evt) => {
-        profilePlaceholder.style.display = 'none';
-        profileImage.src = evt.target.result;
-        profileImage.style.display = 'block';
+    reader.onload = async (evt) => {
+        selectedProfileImageData = String(evt.target.result || '');
+        if (profilePlaceholder && profileImage) {
+            profilePlaceholder.style.display = 'none';
+            profileImage.src = selectedProfileImageData;
+            profileImage.style.display = 'block';
+        }
+        if (currentUser && !currentUser.isGuest && authToken) await saveProfileImage(selectedProfileImageData);
     };
     reader.readAsDataURL(file);
+}
+
+async function saveProfileImage(imageData) {
+    try {
+        const response = await fetchWithTimeout(`${API_BASE_URL}/auth/profile-image`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
+            body: JSON.stringify({ profileImage: imageData })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || 'Could not save profile photo.');
+        currentUser = { ...currentUser, ...data.user };
+        localStorage.setItem('currentUser', JSON.stringify(currentUser));
+        renderProfilePhoto();
+        showNotification('Profile photo updated.');
+    } catch (error) {
+        showNotification(error.message || 'Could not save profile photo.', true);
+    }
+}
+
+function renderProfilePhoto() {
+    if (headerProfilePhotoBtn) headerProfilePhotoBtn.hidden = !authToken || !currentUser || currentUser.isGuest;
+    const image = currentUser?.profileImage || currentUser?.profile_image || '';
+    if (image && headerProfileImage) {
+        headerProfileImage.src = image;
+        headerProfileImage.style.display = 'block';
+        if (headerProfilePlaceholder) headerProfilePlaceholder.style.display = 'none';
+    } else {
+        if (headerProfileImage) {
+            headerProfileImage.removeAttribute('src');
+            headerProfileImage.style.display = 'none';
+        }
+        if (headerProfilePlaceholder) headerProfilePlaceholder.style.display = 'grid';
+    }
 }
 
 function showLoginView() {
@@ -831,6 +1017,7 @@ function showAppView() {
         userName.textContent = currentUser.username;
         userEmail.textContent = currentUser.email;
     }
+    renderProfilePhoto();
     renderNotesFeed();
 }
 
@@ -869,6 +1056,14 @@ function clearPendingSelection() {
 
 async function processFileUploads() {
     if (pendingFiles.length === 0) return;
+    if (!authToken || !currentUser || currentUser.isGuest) {
+        if (loginRequirementMessage) {
+            loginRequirementMessage.textContent = 'Sign in to upload and manage your own documents.';
+            loginRequirementMessage.hidden = false;
+        }
+        showLoginView();
+        return;
+    }
 
     const edLevel = educationLevel.value;
     const clsLevel = edLevel.startsWith('Class ') ? edLevel : (classLevelGroup.style.display !== 'none' ? classLevel.value : 'N/A');
@@ -905,7 +1100,7 @@ async function processFileUploads() {
     formData.append('educationLevel', edLevel);
     formData.append('classLevel', clsLevel);
     formData.append('stream', stm);
-    formData.append('course', edLevel === 'Diploma' ? 'Diploma' : 'B.Tech');
+    formData.append('course', getCourseLabel(edLevel, clsLevel, stm));
     formData.append('branch', brnch);
     formData.append('year', year);
     formData.append('semester', semester);
@@ -996,6 +1191,7 @@ async function loadSharedNotesFeed() {
                 branch: file.branch || file.course || 'Computer Science Engineering',
                 course: file.course || 'B.Tech',
                 year: file.year || 'N/A',
+                academicYear: file.academicYear || '',
                 semester: file.semester || 'Sem 1',
                 subject: file.subject || 'General',
                 category: file.category || 'Class Notes',
@@ -1003,6 +1199,8 @@ async function loadSharedNotesFeed() {
                 tags: file.tags || [],
                 uploader: file.uploader || 'Student',
                 uploaderId: file.uploaderId || file.userId,
+                resourceKind: file.resourceKind || 'file',
+                resourceUrl: file.resourceUrl || '',
                 downloadCount: file.downloadCount || file.download_count || 0,
                 content: file.url || `${API_BASE_URL}/files/${file.id || file._id}/download`,
                 url: file.url || `${API_BASE_URL}/files/${file.id || file._id}/download`,
@@ -1033,7 +1231,10 @@ function renderNotesFeed() {
             (note.title && note.title.toLowerCase().includes(q)) ||
             (note.name && note.name.toLowerCase().includes(q)) ||
             (note.subject && note.subject.toLowerCase().includes(q)) ||
+            (note.course && note.course.toLowerCase().includes(q)) ||
+            (note.uploader && note.uploader.toLowerCase().includes(q)) ||
             (note.branch && note.branch.toLowerCase().includes(q)) ||
+            (note.stream && note.stream.toLowerCase().includes(q)) ||
             (note.classLevel && note.classLevel.toLowerCase().includes(q)) ||
             (note.educationLevel && note.educationLevel.toLowerCase().includes(q)) ||
             (note.category && note.category.toLowerCase().includes(q)) ||
@@ -1117,6 +1318,16 @@ function createNoteCardElement(note) {
     const fileIconClass = getFileIcon(note.type);
     const formattedSize = formatBytes(note.size);
     const isBookmarked = bookmarkedIds.includes(note.id);
+    const isExternal = note.resourceKind === 'external';
+    const isWebsite = isExternal && note.type === 'link';
+    const courseContext = [...new Set([
+        note.course,
+        note.classLevel !== 'N/A' ? note.classLevel : note.branch,
+        note.stream !== 'N/A' ? note.stream : '',
+        note.year !== 'N/A' ? note.year : '',
+        note.semester !== 'All Semesters' ? note.semester : '',
+        note.subject
+    ].filter(value => value && !['General', 'N/A'].includes(value)))].join(' · ');
 
     const levelBadge = note.educationLevel === 'School' ? (note.classLevel || 'School') : (note.branch || note.educationLevel || 'General');
 
@@ -1135,9 +1346,11 @@ function createNoteCardElement(note) {
             <div class="note-badges">
                 <span class="badge badge-subject">${escapeHTML(note.subject || 'General')}</span>
                 <span class="badge badge-course">${escapeHTML(levelBadge)}</span>
-                <span class="badge badge-semester">${escapeHTML(note.semester || 'Sem 1')}</span>
-                <span class="badge badge-size">${formattedSize}</span>
+                ${note.semester && note.semester !== 'All Semesters' ? `<span class="badge badge-semester">${escapeHTML(note.semester)}</span>` : ''}
+                ${!isExternal ? `<span class="badge badge-size">${formattedSize}</span>` : `<span class="badge badge-resource">${note.type === 'video' ? 'Video lesson' : 'Website resource'}</span>`}
             </div>
+
+            ${courseContext ? `<div class="course-context"><i class="fas fa-graduation-cap"></i><span>${escapeHTML(courseContext)}</span></div>` : ''}
 
             ${note.description ? `<p class="note-description">${escapeHTML(note.description)}</p>` : ''}
 
@@ -1148,18 +1361,17 @@ function createNoteCardElement(note) {
         </div>
 
         <div class="file-card-actions">
+            ${isWebsite ? `<a class="btn btn-outline external-open-btn" href="${escapeHTML(safeExternalUrl(note.resourceUrl || note.url))}" target="_blank" rel="noopener noreferrer"><i class="fas fa-arrow-up-right-from-square"></i> Open Website</a>` : `
             <button type="button" class="btn btn-outline preview-btn">
-                <i class="fas fa-eye"></i> Preview
-            </button>
-            <button type="button" class="btn btn-primary download-btn">
-                <i class="fas fa-download"></i> Download
-            </button>
+                <i class="fas ${note.type === 'video' ? 'fa-play' : 'fa-eye'}"></i> ${note.type === 'video' ? 'Watch' : 'Preview'}
+            </button>`}
+            ${!isExternal ? `<button type="button" class="btn btn-primary download-btn"><i class="fas fa-download"></i> Download</button>` : ''}
             ${canEditNote(note) ? `
             <button type="button" class="btn btn-outline edit-note-btn" title="Edit your note details" aria-label="Edit note">
                 <i class="fas fa-edit"></i> <span>Edit</span>
             </button>` : ''}
-            ${(currentUser && currentUser.role === 'admin') ? `
-            <button type="button" class="btn btn-danger-outline delete-btn" title="Delete note">
+            ${canEditNote(note) ? `
+            <button type="button" class="btn btn-danger-outline delete-btn" title="Delete your note">
                 <i class="fas fa-trash"></i>
             </button>` : ''}
             <button type="button" class="btn btn-outline bookmark-btn ${isBookmarked ? 'active' : ''}" title="Save Note">
@@ -1174,8 +1386,10 @@ function createNoteCardElement(note) {
         </div>
     `;
 
-    card.querySelector('.preview-btn').addEventListener('click', () => openNotePreview(note));
-    card.querySelector('.download-btn').addEventListener('click', () => downloadNoteFile(note));
+    const previewBtn = card.querySelector('.preview-btn');
+    if (previewBtn) previewBtn.addEventListener('click', () => openNotePreview(note));
+    const downloadBtn = card.querySelector('.download-btn');
+    if (downloadBtn) downloadBtn.addEventListener('click', () => downloadNoteFile(note));
     
     const editBtn = card.querySelector('.edit-note-btn');
     if (editBtn) editBtn.addEventListener('click', () => openEditNoteModal(note));
@@ -1418,9 +1632,13 @@ async function openNotePreview(note) {
     activePreviewNote = note;
     previewTitle.innerHTML = `<i class="${getFileIcon(note.type)}"></i> Preview: ${escapeHTML(note.title)}`;
     
-    // Top Action Bar inside preview modal
     const viewUrl = `${API_BASE_URL}/files/${note.id}/view`;
-    let directUrl = note.url || note.content || viewUrl;
+    const isExternal = note.resourceKind === 'external';
+    let directUrl = isExternal ? safeExternalUrl(note.resourceUrl || note.url) : (note.url || note.content || viewUrl);
+    if (isExternal && !directUrl) {
+        showNotification('This resource has an invalid source URL. Ask an admin to update it.', true);
+        return;
+    }
 
     if (directUrl.includes('/image/upload/') && note.type === 'pdf') {
         directUrl = directUrl.replace('/image/upload/', '/raw/upload/');
@@ -1429,15 +1647,15 @@ async function openNotePreview(note) {
     const actionHeader = `
         <div class="preview-action-bar" style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin-bottom: 12px; background: var(--bg-surface); border-radius: var(--radius-sm); border: 1px solid var(--border);">
             <div style="font-size: 13px; color: var(--text-secondary);">
-                <strong>Format:</strong> ${escapeHTML(note.type ? note.type.toUpperCase() : 'DOC')} | <strong>Size:</strong> ${formatBytes(note.size)}
+                <strong>${isExternal ? 'Resource' : 'Format'}:</strong> ${escapeHTML(note.type ? note.type.toUpperCase() : 'DOC')}${isExternal ? '' : ` | <strong>Size:</strong> ${formatBytes(note.size)}`}
             </div>
             <div style="display: flex; gap: 8px;">
-                <a href="${viewUrl}" target="_blank" class="btn btn-outline btn-sm">
-                    <i class="fas fa-external-link-alt"></i> Open Fullscreen
+                <a href="${escapeHTML(isExternal ? directUrl : viewUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
+                    <i class="fas fa-external-link-alt"></i> ${isExternal ? 'Open Source' : 'Open Fullscreen'}
                 </a>
-                <button type="button" class="btn btn-primary btn-sm" id="modalHeaderDownloadBtn">
+                ${isExternal ? '' : `<button type="button" class="btn btn-primary btn-sm" id="modalHeaderDownloadBtn">
                     <i class="fas fa-download"></i> Download Note
-                </button>
+                </button>`}
             </div>
         </div>
         <div id="previewContainer"></div>
@@ -1452,6 +1670,47 @@ async function openNotePreview(note) {
     const previewContainer = previewBody.querySelector('#previewContainer');
     previewContainer.innerHTML = '<div style="text-align:center; padding: 50px;"><i class="fas fa-spinner fa-spin" style="font-size: 36px; color: var(--primary);"></i><p style="margin-top: 14px; font-weight: 600;">Loading note document preview...</p></div>';
     previewModal.classList.add('active');
+    if (modalDownloadBtn) modalDownloadBtn.style.display = isExternal ? 'none' : '';
+
+    if (isExternal) {
+        renderExternalResourcePreview(note, previewContainer, directUrl);
+        return;
+    }
+
+    if (note.type === 'video') {
+        previewContainer.replaceChildren();
+        const embedUrl = getVideoEmbedUrl(directUrl);
+        const playableUrl = safeExternalUrl(directUrl) || viewUrl;
+        const videoContainer = document.createElement('div');
+        videoContainer.className = 'external-preview-card';
+        const heading = document.createElement('h3');
+        heading.textContent = note.title || note.name || 'Video lesson';
+        videoContainer.appendChild(heading);
+        if (embedUrl) {
+            const frame = document.createElement('iframe');
+            frame.src = embedUrl;
+            frame.title = `${note.title || 'Video'} player`;
+            frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+            frame.allowFullscreen = true;
+            frame.referrerPolicy = 'strict-origin-when-cross-origin';
+            frame.className = 'external-video-frame';
+            videoContainer.appendChild(frame);
+        } else if (isDirectVideoUrl(playableUrl)) {
+            const player = document.createElement('video');
+            player.src = playableUrl;
+            player.controls = true;
+            player.playsInline = true;
+            player.preload = 'metadata';
+            player.className = 'external-video-frame';
+            videoContainer.appendChild(player);
+        } else {
+            const helper = document.createElement('p');
+            helper.textContent = 'This video cannot play inline. Use Open Fullscreen or download the file.';
+            videoContainer.appendChild(helper);
+        }
+        previewContainer.appendChild(videoContainer);
+        return;
+    }
 
     // 1. Image Preview
     if (note.type === 'img') {
@@ -1716,6 +1975,12 @@ function renderFallbackPreview(note) {
 
 // Download Handler
 async function downloadNoteFile(note) {
+    if (note.resourceKind === 'external') {
+        const sourceUrl = safeExternalUrl(note.resourceUrl || note.url);
+        if (sourceUrl) window.open(sourceUrl, '_blank', 'noopener,noreferrer');
+        else showNotification('This resource has an invalid source URL.', true);
+        return;
+    }
     note.downloadCount = (note.downloadCount || 0) + 1;
     renderNotesFeed();
 
@@ -1829,20 +2094,87 @@ function copyToClipboard(text) {
     });
 }
 
+function appendGuideMessage(role, content, id = '') {
+    if (!guideAssistantMessages) return null;
+    const bubble = document.createElement('div');
+    bubble.className = `guide-message ${role}`;
+    if (id) bubble.id = id;
+    bubble.textContent = content;
+    guideAssistantMessages.appendChild(bubble);
+    guideAssistantMessages.scrollTop = guideAssistantMessages.scrollHeight;
+    return bubble;
+}
+
+function openGuideAssistant() {
+    if (!guideAssistant) return;
+    guideAssistant.hidden = false;
+    guideAssistant.setAttribute('aria-hidden', 'false');
+    if (!guideAssistantMessages.children.length) {
+        appendGuideMessage('assistant', 'Namaste! Main MyNotes project guide hoon. Upload, course-wise search, document preview, videos, website links, ya admin moderation ke baare mein poochhein.');
+    }
+    guideAssistantInput?.focus();
+}
+
+function closeGuideAssistant() {
+    if (!guideAssistant) return;
+    guideAssistant.hidden = true;
+    guideAssistant.setAttribute('aria-hidden', 'true');
+    guideAssistantLauncher?.focus();
+}
+
+async function sendGuideQuestion(event, prompt = '') {
+    if (event) event.preventDefault();
+    const question = String(prompt || guideAssistantInput?.value || '').trim();
+    if (!question) return;
+    if (guideAssistantInput) guideAssistantInput.value = '';
+    appendGuideMessage('user', question);
+    guideConversation.push({ role: 'user', content: question.slice(0, 1000) });
+    guideConversation = guideConversation.slice(-8);
+    const loadingId = `guide-loading-${Date.now()}`;
+    appendGuideMessage('assistant', 'Checking the best MyNotes steps…', loadingId);
+    const submitButton = guideAssistantForm?.querySelector('button[type="submit"]');
+    if (submitButton) submitButton.disabled = true;
+    try {
+        const response = await fetchWithTimeout(`${API_BASE_URL}/assistant/guide`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ messages: guideConversation })
+        }, 25000);
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || `Guide request failed (HTTP ${response.status}).`);
+        const reply = data.reply || 'I could not prepare a reply. Please try a shorter question.';
+        document.getElementById(loadingId)?.remove();
+        appendGuideMessage('assistant', reply);
+        guideConversation.push({ role: 'assistant', content: reply.slice(0, 1000) });
+        guideConversation = guideConversation.slice(-8);
+    } catch (error) {
+        document.getElementById(loadingId)?.remove();
+        appendGuideMessage('assistant', 'Guide server se connect nahi ho pa raha. Aap Upload Notes, search filters, Preview, aur Admin dashboard ke controls use karke dekhein; thodi der baad question dobara bhejein.');
+    } finally {
+        if (submitButton) submitButton.disabled = false;
+        guideAssistantInput?.focus();
+    }
+}
+
 // Delete Note Modal Prompt
 function promptNoteDeletion(id) {
-    if (!currentUser || currentUser.role !== 'admin') {
-        showNotification('Only admin can delete notes', true);
+    const note = notesFeed.find(item => String(item.id) === String(id));
+    if (!canEditNote(note)) {
+        showNotification('You can only delete notes you uploaded.', true);
         return;
     }
     pendingDeleteId = id;
+    if (deleteConfirmText) deleteConfirmText.textContent = currentUser.role === 'admin'
+        ? 'Delete this resource? It will be removed from the library and cloud storage.'
+        : 'Delete the document you uploaded? This action cannot be undone.';
     deleteConfirmModal.classList.add('active');
 }
 
 async function executeNoteDeletion() {
     if (!pendingDeleteId) return;
-    if (!currentUser || currentUser.role !== 'admin') {
-        showNotification('Only admin can delete notes', true);
+    const noteToDelete = notesFeed.find(item => String(item.id) === String(pendingDeleteId));
+    if (!canEditNote(noteToDelete)) {
+        showNotification('You can only delete notes you uploaded.', true);
         deleteConfirmModal.classList.remove('active');
         pendingDeleteId = null;
         return;
@@ -1850,24 +2182,26 @@ async function executeNoteDeletion() {
     deleteConfirmModal.classList.remove('active');
 
     try {
-        const res = await fetch(`${API_BASE_URL}/files/${pendingDeleteId}`, {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/files/${pendingDeleteId}`, {
             method: 'DELETE',
-            headers: authToken ? { 'Authorization': `Bearer ${authToken}` } : {}
+            headers: { 'Authorization': `Bearer ${authToken}` }
         });
         if (res.ok) {
             showNotification('Note deleted successfully');
+            notesFeed = notesFeed.filter(n => String(n.id) !== String(pendingDeleteId));
+            renderNotesFeed();
+            if (currentUser?.role === 'admin') loadAdminNotes();
         } else {
             const data = await res.json().catch(() => ({}));
             showNotification(data.message || 'Failed to delete note', true);
+            return;
         }
     } catch (err) {
         console.warn('Delete note error:', err.message);
         showNotification('Error deleting note', true);
+        return;
     }
-
-    notesFeed = notesFeed.filter(n => n.id !== pendingDeleteId);
     pendingDeleteId = null;
-    renderNotesFeed();
 }
 
 // Helper Utilities
@@ -1880,8 +2214,88 @@ function getFileIcon(type) {
         case 'ppt': return 'fas fa-file-powerpoint';
         case 'xls': return 'fas fa-file-excel';
         case 'video': return 'fas fa-file-video';
+        case 'link': return 'fas fa-globe';
         default: return 'fas fa-file';
     }
+}
+
+function safeExternalUrl(value) {
+    try {
+        const url = new URL(String(value || '').trim());
+        return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
+    } catch (_) {
+        return '';
+    }
+}
+
+function getVideoEmbedUrl(value) {
+    const safeUrl = safeExternalUrl(value);
+    if (!safeUrl) return '';
+    const url = new URL(safeUrl);
+    let videoId = '';
+    if (['youtu.be', 'www.youtu.be'].includes(url.hostname)) videoId = url.pathname.split('/').filter(Boolean)[0] || '';
+    if (['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtube-nocookie.com', 'www.youtube-nocookie.com'].includes(url.hostname)) {
+        videoId = url.searchParams.get('v') || url.pathname.match(/\/embed\/([^/]+)/)?.[1] || '';
+    }
+    if (/^[A-Za-z0-9_-]{6,20}$/.test(videoId)) return `https://www.youtube-nocookie.com/embed/${videoId}`;
+    if (['vimeo.com', 'www.vimeo.com', 'player.vimeo.com'].includes(url.hostname)) {
+        const id = url.pathname.split('/').filter(Boolean).filter(part => /^\d+$/.test(part)).pop();
+        if (id) return `https://player.vimeo.com/video/${id}`;
+    }
+    return '';
+}
+
+function isDirectVideoUrl(value) {
+    try { return /\.(mp4|webm|ogg|mov|m4v)$/i.test(new URL(value).pathname); } catch (_) { return false; }
+}
+
+function renderExternalResourcePreview(note, container, sourceUrl) {
+    const card = document.createElement('div');
+    card.className = 'external-preview-card';
+    const icon = document.createElement('i');
+    icon.className = `fas ${note.type === 'video' ? 'fa-circle-play' : 'fa-globe'}`;
+    const title = document.createElement('h3');
+    title.textContent = note.title || note.name || 'Learning resource';
+    const context = document.createElement('p');
+    context.textContent = [note.course, note.branch, note.semester, note.subject].filter(value => value && !['General', 'N/A'].includes(value)).join(' · ');
+    card.append(icon, title);
+    if (context.textContent) card.appendChild(context);
+
+    const embedUrl = note.type === 'video' ? getVideoEmbedUrl(sourceUrl) : '';
+    if (embedUrl) {
+        const frame = document.createElement('iframe');
+        frame.src = embedUrl;
+        frame.title = `${note.title || 'Video'} player`;
+        frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+        frame.allowFullscreen = true;
+        frame.referrerPolicy = 'strict-origin-when-cross-origin';
+        frame.loading = 'lazy';
+        frame.className = 'external-video-frame';
+        card.appendChild(frame);
+    } else if (note.type === 'video' && isDirectVideoUrl(sourceUrl)) {
+        const player = document.createElement('video');
+        player.src = sourceUrl;
+        player.controls = true;
+        player.playsInline = true;
+        player.preload = 'metadata';
+        player.className = 'external-video-frame';
+        card.appendChild(player);
+    } else {
+        const description = document.createElement('p');
+        description.textContent = note.description || (note.type === 'video'
+            ? 'This video provider does not support in-app playback. Open the source to watch it.'
+            : 'Open this website resource in a new tab.');
+        card.appendChild(description);
+    }
+
+    const openLink = document.createElement('a');
+    openLink.href = sourceUrl;
+    openLink.target = '_blank';
+    openLink.rel = 'noopener noreferrer';
+    openLink.className = 'btn btn-primary';
+    openLink.textContent = note.type === 'video' ? 'Open video source' : 'Open website';
+    card.appendChild(openLink);
+    container.replaceChildren(card);
 }
 
 function getFileTypeCategory(mimetype = '', filename = '') {
@@ -2047,7 +2461,7 @@ function renderSingleArticle(art) {
             <div style="font-size: 13px; color: var(--text-secondary); margin: 10px 0 20px 0;">
                 Published by <strong>${escapeHTML(art.author || 'Admin')}</strong> on ${new Date(art.createdAt).toLocaleDateString()}
             </div>
-            <div class="article-content" style="line-height: 1.7; font-size: 15px; border-top: 1px solid var(--border-color); padding-top: 15px;">
+            <div class="article-content" style="line-height: 1.7; font-size: 15px; border-top: 1px solid var(--border); padding-top: 15px;">
                 ${escapeHTML(art.content).replace(/\n/g, '<br>')}
             </div>
         </div>
@@ -2096,7 +2510,7 @@ async function loadCurrentAffairs(category = 'all') {
                 <div style="margin-bottom: 8px;">${tagsHTML}</div>
                 <h4 style="margin-bottom: 8px;"><a href="${escapeHTML(news.url)}" target="_blank" style="color: inherit; text-decoration: none;">${escapeHTML(news.title)}</a></h4>
                 <p style="font-size: 13px; color: var(--text-secondary); flex: 1; margin-bottom: 12px;">${escapeHTML(news.summary || '')}</p>
-                <div style="font-size: 11px; color: var(--text-secondary); display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-color); padding-top: 8px;">
+                <div style="font-size: 11px; color: var(--text-secondary); display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); padding-top: 8px;">
                     <span>Source: ${escapeHTML(news.source || 'News')}</span>
                     <span>${new Date(news.publishedAt).toLocaleDateString()}</span>
                 </div>
@@ -2190,7 +2604,7 @@ async function loadAdminUsers() {
         adminUsersTableBody.innerHTML = '';
         users.forEach(u => {
             const tr = document.createElement('tr');
-            tr.style.borderBottom = '1px solid var(--border-color)';
+            tr.style.borderBottom = '1px solid var(--border)';
             tr.innerHTML = `
                 <td style="padding: 10px; font-weight: 600;">${escapeHTML(u.username)}</td>
                 <td style="padding: 10px;">${escapeHTML(u.email)}</td>
@@ -2244,7 +2658,7 @@ async function deleteAdminUser(userId) {
 
 async function loadAdminNotes() {
     if (!adminNotesTableBody || !authToken) return;
-    adminNotesTableBody.innerHTML = '<tr><td colspan="5" style="padding: 10px;">Loading notes feed...</td></tr>';
+    adminNotesTableBody.innerHTML = '<tr><td colspan="6" style="padding: 10px;">Loading notes feed...</td></tr>';
 
     try {
         const res = await fetchWithTimeout(`${API_BASE_URL}/admin/notes`, {
@@ -2253,15 +2667,34 @@ async function loadAdminNotes() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
         const notes = data.files || data.notes || [];
+        adminNotesCache = notes;
+        renderAdminNotesTable(adminNotesCache);
+    } catch (e) {
+        adminNotesTableBody.innerHTML = '<tr><td colspan="6" style="padding: 10px; color: var(--danger);">Failed to load documents. Check admin access and backend connection.</td></tr>';
+    }
+}
 
-        adminNotesTableBody.innerHTML = '';
-        notes.forEach(n => {
+function renderAdminNotesTable(notes) {
+    if (!adminNotesTableBody) return;
+    const query = (adminNotesSearch?.value || '').trim().toLowerCase();
+    const filtered = (notes || []).filter(note => !query || [note.name, note.title, note.uploader, note.uploaderEmail, note.course, note.branch, note.classLevel, note.semester, note.subject, note.category, note.type]
+        .some(value => String(value || '').toLowerCase().includes(query)));
+    adminNotesTableBody.innerHTML = '';
+    if (!filtered.length) {
+        adminNotesTableBody.innerHTML = `<tr><td colspan="6" style="padding: 18px; text-align: center; color: var(--text-muted);">${query ? 'No matching documents.' : 'No resources uploaded yet.'}</td></tr>`;
+        return;
+    }
+
+    filtered.forEach(n => {
             const tr = document.createElement('tr');
-            tr.style.borderBottom = '1px solid var(--border-color)';
+            tr.style.borderBottom = '1px solid var(--border)';
+            const program = [n.course, n.classLevel !== 'N/A' ? n.classLevel : n.branch, n.semester, n.subject]
+                .filter(value => value && !['General', 'N/A', 'All Semesters'].includes(String(value))).join(' · ');
             tr.innerHTML = `
-                <td style="padding: 10px; font-weight: 600;">${escapeHTML(n.title)}</td>
+                <td style="padding: 10px; min-width: 220px;"><strong>${escapeHTML(n.title || n.name || 'Untitled')}</strong><small class="admin-document-name">${escapeHTML(n.name || '')}</small></td>
                 <td style="padding: 10px;">${escapeHTML(n.uploader || 'Student')}</td>
-                <td style="padding: 10px;">${escapeHTML(n.subject || n.branch || n.category || 'General')}</td>
+                <td style="padding: 10px; min-width: 220px;">${escapeHTML(program || n.category || 'General')}</td>
+                <td style="padding: 10px;">${escapeHTML(n.resourceKind === 'external' ? (n.type === 'video' ? 'Video link' : 'Website') : String(n.type || 'file').toUpperCase())}</td>
                 <td style="padding: 10px;">${n.downloadCount || 0}</td>
                 <td style="padding: 10px; display: flex; gap: 6px;">
                     <button class="btn btn-outline btn-sm admin-edit-note-btn"><i class="fas fa-edit"></i> Edit</button>
@@ -2270,15 +2703,15 @@ async function loadAdminNotes() {
             `;
             tr.querySelector('.admin-edit-note-btn').addEventListener('click', () => openEditNoteModal(n));
             tr.querySelector('.admin-delete-note-btn').addEventListener('click', async () => {
-                if (!confirm(`Delete note "${n.title}"?`)) return;
+                if (!confirm(`Permanently delete "${n.title || n.name}"?`)) return;
                 try {
-                    const response = await fetchWithTimeout(`${API_BASE_URL}/admin/notes/${n.id}`, {
+                    const response = await fetchWithTimeout(`${API_BASE_URL}/files/${n.id || n._id}`, {
                         method: 'DELETE',
                         headers: { 'Authorization': `Bearer ${authToken}` }
                     });
                     const data = await response.json().catch(() => ({}));
                     if (!response.ok) throw new Error(data.message || `HTTP ${response.status}`);
-                    showNotification('Note deleted by Admin');
+                    showNotification('Resource deleted and storage cleanup finished.');
                     loadAdminNotes();
                     loadSharedNotesFeed();
                 } catch (error) {
@@ -2286,10 +2719,7 @@ async function loadAdminNotes() {
                 }
             });
             adminNotesTableBody.appendChild(tr);
-        });
-    } catch (e) {
-        adminNotesTableBody.innerHTML = '<tr><td colspan="5" style="padding: 10px;">Failed to load notes.</td></tr>';
-    }
+    });
 }
 
 function openEditNoteModal(note) {
@@ -2303,9 +2733,18 @@ function openEditNoteModal(note) {
     activeEditNote = note;
     document.getElementById('editNoteId').value = note.id;
     document.getElementById('editNoteName').value = note.name || note.title || '';
+    const editNoteUrlGroup = document.getElementById('editNoteUrlGroup');
+    const editNoteUrl = document.getElementById('editNoteUrl');
+    const isExternalResource = note.resourceKind === 'external';
+    if (editNoteUrlGroup) editNoteUrlGroup.hidden = !isExternalResource;
+    if (editNoteUrl) editNoteUrl.value = isExternalResource ? (note.resourceUrl || note.url || '') : '';
     document.getElementById('editNoteTitle').value = note.title || '';
     document.getElementById('editNoteEducation').value = note.educationLevel || 'Engineering';
+    document.getElementById('editNoteCourse').value = note.course || '';
     document.getElementById('editNoteBranch').value = note.branch || '';
+    document.getElementById('editNoteClassLevel').value = note.classLevel || '';
+    document.getElementById('editNoteStream').value = note.stream || '';
+    document.getElementById('editNoteYear').value = note.academicYear || note.year || '';
     document.getElementById('editNoteSubject').value = note.subject || '';
     document.getElementById('editNoteSemester').value = note.semester || '';
     document.getElementById('editNoteCategory').value = note.category || 'Class Notes';
@@ -2320,14 +2759,23 @@ async function handleEditNoteSubmit(e) {
     const name = document.getElementById('editNoteName').value.trim();
     const title = document.getElementById('editNoteTitle').value.trim();
     const educationLevel = document.getElementById('editNoteEducation').value;
+    const course = document.getElementById('editNoteCourse').value.trim();
     const branch = document.getElementById('editNoteBranch').value.trim();
+    const classLevel = document.getElementById('editNoteClassLevel').value.trim();
+    const stream = document.getElementById('editNoteStream').value.trim();
+    const academicYear = document.getElementById('editNoteYear').value.trim();
     const subject = document.getElementById('editNoteSubject').value.trim();
     const semester = document.getElementById('editNoteSemester').value.trim();
     const category = document.getElementById('editNoteCategory').value;
     const description = document.getElementById('editNoteDescription').value.trim();
+    const resourceUrl = document.getElementById('editNoteUrl').value.trim();
 
     if (!name || !title || !subject) {
         showNotification('Document name, title, and subject are required', true);
+        return;
+    }
+    if (activeEditNote?.resourceKind === 'external' && !safeExternalUrl(resourceUrl)) {
+        showNotification('Enter a valid video or website URL.', true);
         return;
     }
 
@@ -2340,7 +2788,10 @@ async function handleEditNoteSubmit(e) {
         const res = await fetchWithTimeout(`${API_BASE_URL}/files/${noteId}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
-            body: JSON.stringify({ name, title, educationLevel, branch, subject, semester, category, description })
+            body: JSON.stringify({
+                name, title, educationLevel, course, branch, classLevel, stream, academicYear, year: academicYear, subject, semester, category, description,
+                ...(activeEditNote?.resourceKind === 'external' ? { resourceUrl } : {})
+            })
         });
         const data = await res.json();
         if (res.ok) {
@@ -2379,7 +2830,7 @@ async function loadAdminReports() {
 
         reports.forEach(r => {
             const tr = document.createElement('tr');
-            tr.style.borderBottom = '1px solid var(--border-color)';
+            tr.style.borderBottom = '1px solid var(--border)';
             tr.innerHTML = `
                 <td style="padding: 10px; font-weight: 600;">${escapeHTML(r.fileTitle || r.fileId)}</td>
                 <td style="padding: 10px;">${escapeHTML(r.reason)}</td>

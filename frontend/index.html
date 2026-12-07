@@ -149,6 +149,8 @@
                         </div>
                         <img id="headerProfileImage" alt="User Avatar" style="display: none;">
                     </div>
+                    <input type="file" id="headerProfileImageInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+                    <button type="button" class="profile-photo-change" id="headerProfilePhotoBtn" aria-label="Change profile photo" title="Change profile photo"><i class="fas fa-camera"></i></button>
 
                     <div class="user-details">
                         <div class="user-name" id="userName">Student</div>
@@ -216,6 +218,12 @@
                 <div class="section-title">
                     <i class="fas fa-cloud-upload-alt"></i>
                     <h3>Upload Notes & Academic Study Material</h3>
+                </div>
+
+                <div class="resource-mode-switch" role="group" aria-label="Choose resource type">
+                    <button type="button" class="resource-mode-btn active" data-resource-mode="file"><i class="fas fa-file-upload"></i> Upload files</button>
+                    <button type="button" class="resource-mode-btn" data-resource-mode="video"><i class="fas fa-video"></i> Add video</button>
+                    <button type="button" class="resource-mode-btn" data-resource-mode="link"><i class="fas fa-link"></i> Add website</button>
                 </div>
 
                 <div class="upload-form-grid">
@@ -402,15 +410,16 @@
                     <textarea id="noteDescription" class="form-control" rows="2" placeholder="Briefly describe what topics, formulas, or units are covered in this note document..."></textarea>
                 </div>
 
+                <div id="fileUploadMode">
                 <!-- Drag and Drop Dropzone -->
                 <div class="upload-area" id="uploadArea">
                     <i class="fas fa-file-upload upload-icon-pulse"></i>
                     <h4>Drag & Drop Notes Files Here</h4>
-                    <p>Supported: <strong>PDF, DOC, DOCX, TXT, PPT, PPTX, XLS, XLSX, JPG, PNG, WEBP</strong> (Max 50MB)</p>
+                    <p>Supported: <strong>PDF, DOC, DOCX, TXT, PPT, XLS, JPG, PNG, MP4, WEBM</strong> (Max 50MB)</p>
                     <button type="button" class="btn btn-primary upload-trigger-btn">
                         <i class="fas fa-plus"></i> Select Files
                     </button>
-                    <input type="file" id="fileInput" multiple accept=".pdf,.doc,.docx,.txt,.ppt,.pptx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,image/*,application/pdf,text/plain" style="display: none;">
+                    <input type="file" id="fileInput" multiple accept=".pdf,.doc,.docx,.txt,.ppt,.pptx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.mp4,.webm,.mov,image/*,video/*,application/pdf,text/plain" style="display: none;">
                 </div>
 
                 <!-- Selected Files Pending Upload Badge Bar -->
@@ -431,6 +440,19 @@
                     </div>
                     <p id="progressText" style="text-align: center; margin-top: 8px; font-weight: 600;">Uploading notes to Cloud Storage...</p>
                 </div>
+                </div>
+
+                <form id="externalResourceForm" class="external-resource-form" hidden>
+                    <div class="external-resource-intro">
+                        <i class="fas fa-globe"></i>
+                        <div><strong id="externalResourceHeading">Add a learning video</strong><p id="externalResourceHelp">Paste a YouTube, Vimeo, or direct video URL.</p></div>
+                    </div>
+                    <div class="form-group">
+                        <label for="resourceUrlInput">Video or website URL *</label>
+                        <input type="url" id="resourceUrlInput" class="form-control" placeholder="https://" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-plus-circle"></i> Add to library</button>
+                </form>
             </section>
 
             <!-- Search, Multi-Criteria Filter & Discovery Bar -->
@@ -451,6 +473,8 @@
                         <button class="filter-btn" data-filter="img"><i class="fas fa-file-image"></i> Images</button>
                         <button class="filter-btn" data-filter="ppt"><i class="fas fa-file-powerpoint"></i> Presentations</button>
                         <button class="filter-btn" data-filter="xls"><i class="fas fa-file-excel"></i> Spreadsheets</button>
+                        <button class="filter-btn" data-filter="video"><i class="fas fa-video"></i> Videos</button>
+                        <button class="filter-btn" data-filter="link"><i class="fas fa-link"></i> Websites</button>
                     </div>
 
                     <div class="dropdown-filters">
@@ -718,13 +742,15 @@
 
                 <div id="adminPanelNotes" style="display: none;">
                     <h3>Uploaded Notes Moderation</h3>
+                    <input type="search" id="adminNotesSearch" class="form-control admin-notes-search" placeholder="Search documents, students, courses, or subjects..." aria-label="Search all documents">
                     <div class="table-responsive" style="overflow-x: auto; margin-top: 10px;">
                         <table class="admin-table" style="width: 100%; border-collapse: collapse;">
                             <thead>
                                 <tr style="border-bottom: 2px solid var(--border-color); text-align: left;">
-                                    <th style="padding: 10px;">Title</th>
-                                    <th style="padding: 10px;">Uploader</th>
-                                    <th style="padding: 10px;">Category / Branch</th>
+                                    <th style="padding: 10px;">Document</th>
+                                    <th style="padding: 10px;">Student</th>
+                                    <th style="padding: 10px;">Course / Subject</th>
+                                    <th style="padding: 10px;">Type</th>
                                     <th style="padding: 10px;">Downloads</th>
                                     <th style="padding: 10px;">Actions</th>
                                 </tr>
@@ -874,6 +900,10 @@
                     <label for="editNoteName">Document file name *</label>
                     <input type="text" id="editNoteName" class="form-control" required maxlength="180" placeholder="Example: Physics-Semester-1.pdf">
                 </div>
+                <div class="form-group" id="editNoteUrlGroup" hidden>
+                    <label for="editNoteUrl">Video / website URL *</label>
+                    <input type="url" id="editNoteUrl" class="form-control" placeholder="https://">
+                </div>
                 <div class="form-group">
                     <label for="editNoteTitle">Document Title *</label>
                     <input type="text" id="editNoteTitle" class="form-control" required>
@@ -887,11 +917,29 @@
                             <option value="School">School (Class 1-12)</option>
                             <option value="Class 10">Class 10</option>
                             <option value="Class 12">Class 12</option>
+                            <option value="Postgraduate">Postgraduate</option>
+                            <option value="Other">Other</option>
                         </select>
                     </div>
                     <div class="form-group">
-                        <label for="editNoteBranch">Branch / Class</label>
+                        <label for="editNoteCourse">Course / Program</label>
+                        <input type="text" id="editNoteCourse" class="form-control" placeholder="e.g. B.Tech / Class 12 Science">
+                    </div>
+                    <div class="form-group">
+                        <label for="editNoteBranch">Branch</label>
                         <input type="text" id="editNoteBranch" class="form-control" placeholder="e.g. Computer Science Engineering">
+                    </div>
+                    <div class="form-group">
+                        <label for="editNoteClassLevel">Class level</label>
+                        <input type="text" id="editNoteClassLevel" class="form-control" placeholder="e.g. Class 12">
+                    </div>
+                    <div class="form-group">
+                        <label for="editNoteStream">Stream</label>
+                        <input type="text" id="editNoteStream" class="form-control" placeholder="e.g. Science / PCM">
+                    </div>
+                    <div class="form-group">
+                        <label for="editNoteYear">Academic year</label>
+                        <input type="text" id="editNoteYear" class="form-control" placeholder="e.g. 2025-2026 / 2nd Year">
                     </div>
                 </div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
@@ -957,6 +1005,26 @@
             </form>
         </div>
     </div>
+
+    <button type="button" id="guideAssistantLauncher" class="guide-assistant-launcher" aria-label="Open MyNotes guide assistant">
+        <i class="fas fa-sparkles"></i><span>MyNotes Guide</span>
+    </button>
+    <section id="guideAssistant" class="guide-assistant" aria-label="MyNotes Guide assistant" aria-hidden="true" hidden>
+        <header class="guide-assistant-header">
+            <div><span class="guide-assistant-icon"><i class="fas fa-graduation-cap"></i></span><div><strong>MyNotes Guide</strong><small>Project help assistant</small></div></div>
+            <button type="button" id="guideAssistantClose" class="guide-assistant-close" aria-label="Close assistant"><i class="fas fa-times"></i></button>
+        </header>
+        <div id="guideAssistantMessages" class="guide-assistant-messages" aria-live="polite"></div>
+        <div class="guide-assistant-prompts">
+            <button type="button" data-guide-prompt="How do I upload notes for my course?">Upload for my course</button>
+            <button type="button" data-guide-prompt="How can I add a video or website link?">Add video or link</button>
+        </div>
+        <form id="guideAssistantForm" class="guide-assistant-form">
+            <input id="guideAssistantInput" maxlength="1000" autocomplete="off" placeholder="Ask how to use MyNotes…" aria-label="Ask the MyNotes guide">
+            <button type="submit" aria-label="Send question"><i class="fas fa-paper-plane"></i></button>
+        </form>
+        <p class="guide-assistant-privacy">AI replies require the backend AI key. Built-in project help works without it; uploaded documents are not sent.</p>
+    </section>
 
     <!-- Toast Notification System -->
     <div class="notification" id="notification" role="status" aria-live="polite">

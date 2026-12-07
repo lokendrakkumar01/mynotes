@@ -35,6 +35,8 @@ const fileSchema = new mongoose.Schema({
     cloudinaryId: { type: String },
     cloudinaryResourceType: { type: String },
     cloudinaryDeliveryType: { type: String },
+    resourceKind: { type: String, enum: ['file', 'external'], default: 'file', index: true },
+    resourceUrl: { type: String, default: '' },
     type: { type: String, default: 'other' },
     size: { type: Number, default: 0 },
     mimetype: { type: String, default: 'application/octet-stream' },
@@ -340,6 +342,25 @@ const db = {
         return user;
     },
 
+    async updateUserProfileImage(id, profileImage) {
+        if (!mongoConnected) await connectMongoDB();
+        if (mongoConnected) {
+            try {
+                return await User.findOneAndUpdate({ id }, { profileImage }, { new: true })
+                    .select('-password').lean();
+            } catch (err) {
+                console.error('MongoDB updateUserProfileImage error:', err.message);
+            }
+        }
+        const data = readLocalData();
+        const user = data.users.find(u => u.id === id || u._id === id);
+        if (!user) return null;
+        user.profileImage = profileImage;
+        writeLocalData(data);
+        const { password, ...safeUser } = user;
+        return safeUser;
+    },
+
     async updateUserPassword(id, hashedPassword) {
         if (!mongoConnected) await connectMongoDB();
         if (mongoConnected) {
@@ -389,6 +410,10 @@ const db = {
             filename: fileData.filename || '',
             url: fileData.url || '',
             cloudinaryId: fileData.cloudinaryId || '',
+            cloudinaryResourceType: fileData.cloudinaryResourceType || '',
+            cloudinaryDeliveryType: fileData.cloudinaryDeliveryType || '',
+            resourceKind: fileData.resourceKind || 'file',
+            resourceUrl: fileData.resourceUrl || '',
             type: fileData.type || 'other',
             size: fileData.size || 0,
             mimetype: fileData.mimetype || 'application/octet-stream',

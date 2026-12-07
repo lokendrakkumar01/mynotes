@@ -18,6 +18,8 @@ The backend URL is `https://mynotes-5jj4.onrender.com` and the existing frontend
 
 For admin login, set `ADMIN_USERNAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in the **backend** Render service environment. The API also accepts the old misspelled `ADMIN_UNSERNAME` key temporarily, but rename it to `ADMIN_USERNAME`. On startup, the API promotes the matching existing account or provisions it if it does not exist. Then open `https://mynotes-ppq0.onrender.com/Admin/login` and sign in with the configured username or email and password. Never place these values in the static frontend environment.
 
+The project guide assistant has built-in MyNotes help and works without an AI key. To enable generated answers, set `OPENAI_API_KEY` on the **backend only**; optionally set `OPENAI_MODEL` there as well. Uploaded documents are not sent to the assistant. Students need to sign in before uploading files or adding video/website resources; each student can edit/delete their own resources, and admins can moderate all resources.
+
 If you use Firebase Hosting instead, `firebase.json` now publishes only `frontend/`. Set `MYNOTES_API_URL` to the public backend origin in the build environment and run:
 
 ```sh
