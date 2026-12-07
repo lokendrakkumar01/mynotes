@@ -526,7 +526,7 @@ function setResourceMode(mode) {
     if (externalResourceForm) externalResourceForm.hidden = activeResourceType === 'file';
     if (externalResourceHeading) externalResourceHeading.textContent = activeResourceType === 'video' ? 'Add a learning video' : 'Add a learning website';
     if (externalResourceHelp) externalResourceHelp.textContent = activeResourceType === 'video'
-        ? 'Paste a YouTube, Vimeo, or direct video URL. Course details below will be attached.'
+        ? 'Paste a public video link from YouTube, TikTok, Instagram, Facebook, X, Vimeo, Twitch, or another provider.'
         : 'Paste a trusted article, course, or learning website URL.';
     if (resourceUrlInput) {
         resourceUrlInput.placeholder = activeResourceType === 'video' ? 'https://youtube.com/watch?v=…' : 'https://example.com/learning-resource';
@@ -588,9 +588,11 @@ async function handleExternalResourceSubmit(event) {
 
     const metadata = getUploadMetadata();
     const url = resourceUrlInput?.value.trim();
+    const videoInfo = getSocialVideoInfo(url);
+    const resourceType = activeResourceType === 'video' || videoInfo.isVideo ? 'video' : 'link';
     let title = noteTitle?.value.trim();
     if (!title && url) {
-        try { title = new URL(url).hostname.replace(/^www\./, ''); } catch (_) {}
+        title = `${videoInfo.platform || 'Web'} ${resourceType === 'video' ? 'video' : 'resource'}`;
     }
     if (!title || !url) {
         showNotification('Enter a resource title and valid URL first.', true);
@@ -604,7 +606,7 @@ async function handleExternalResourceSubmit(event) {
         const response = await fetchWithTimeout(`${API_BASE_URL}/resources`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
-            body: JSON.stringify({ ...metadata, title, url, type: activeResourceType })
+            body: JSON.stringify({ ...metadata, title, url, type: resourceType })
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.message || `Could not add resource (HTTP ${response.status}).`);
@@ -1199,8 +1201,8 @@ async function loadSharedNotesFeed() {
                 tags: file.tags || [],
                 uploader: file.uploader || 'Student',
                 uploaderId: file.uploaderId || file.userId,
-                resourceKind: file.resourceKind || 'file',
-                resourceUrl: file.resourceUrl || '',
+                resourceKind: file.resourceKind === 'external' || (!file.cloudinaryId && !file.filename && (file.type === 'link' || (file.type === 'video' && /^https?:\/\//i.test(file.url || '')))) ? 'external' : 'file',
+                resourceUrl: file.resourceUrl || ((!file.cloudinaryId && !file.filename && ['video', 'link'].includes(file.type)) ? file.url : ''),
                 downloadCount: file.downloadCount || file.download_count || 0,
                 content: file.url || `${API_BASE_URL}/files/${file.id || file._id}/download`,
                 url: file.url || `${API_BASE_URL}/files/${file.id || file._id}/download`,
@@ -1320,6 +1322,11 @@ function createNoteCardElement(note) {
     const isBookmarked = bookmarkedIds.includes(note.id);
     const isExternal = note.resourceKind === 'external';
     const isWebsite = isExternal && note.type === 'link';
+    const socialInfo = isExternal ? getSocialVideoInfo(note.resourceUrl || note.url) : null;
+    let externalSourceLabel = socialInfo?.platform || 'Website';
+    if (isWebsite) {
+        try { externalSourceLabel = new URL(safeExternalUrl(note.resourceUrl || note.url)).hostname.replace(/^www\./, ''); } catch (_) {}
+    }
     const courseContext = [...new Set([
         note.course,
         note.classLevel !== 'N/A' ? note.classLevel : note.branch,
@@ -1339,7 +1346,7 @@ function createNoteCardElement(note) {
                 </div>
                 <div class="file-title-block">
                     <div class="note-title" title="${escapeHTML(note.title)}">${escapeHTML(note.title)}</div>
-                    <div class="original-filename"><i class="fas fa-paperclip"></i> ${escapeHTML(note.name)}</div>
+                    <div class="original-filename"><i class="fas ${isExternal ? (isWebsite ? 'fa-globe' : 'fa-photo-film') : 'fa-paperclip'}"></i> ${escapeHTML(isExternal ? `${externalSourceLabel} · ${isWebsite ? 'Website' : 'Video'}` : note.name)}</div>
                 </div>
             </div>
 
@@ -1385,6 +1392,39 @@ function createNoteCardElement(note) {
             </button>
         </div>
     `;
+
+    if (isExternal && note.type === 'video') {
+        const sourceUrl = safeExternalUrl(note.resourceUrl || note.url);
+        const videoInfo = getSocialVideoInfo(sourceUrl);
+        const preview = document.createElement('div');
+        preview.className = `social-video-preview ${videoInfo.platform ? `provider-${videoInfo.platform.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : ''}`;
+        if (videoInfo.embedUrl || isDirectVideoUrl(sourceUrl)) {
+            if (videoInfo.thumbnailUrl) {
+                const thumbnail = document.createElement('img');
+                thumbnail.src = videoInfo.thumbnailUrl;
+                thumbnail.alt = `${videoInfo.platform} video thumbnail`;
+                thumbnail.loading = 'lazy';
+                thumbnail.onerror = () => thumbnail.remove();
+                preview.appendChild(thumbnail);
+            }
+            const playButton = document.createElement('button');
+            playButton.type = 'button';
+            playButton.className = 'social-video-play';
+            playButton.setAttribute('aria-label', `Play ${videoInfo.platform || 'video'}`);
+            playButton.innerHTML = `<i class="fas fa-play"></i><span>${escapeHTML(videoInfo.platform || 'Play video')}</span>`;
+            playButton.addEventListener('click', () => mountSocialPlayer(preview, note, sourceUrl, videoInfo));
+            preview.appendChild(playButton);
+        } else {
+            const fallback = document.createElement('a');
+            fallback.href = sourceUrl || '#';
+            fallback.target = '_blank';
+            fallback.rel = 'noopener noreferrer';
+            fallback.className = 'social-video-fallback';
+            fallback.innerHTML = `<i class="fas fa-circle-play"></i><span>${escapeHTML(videoInfo.platform || 'Video')}<small>Tap to open video</small></span>`;
+            preview.appendChild(fallback);
+        }
+        card.querySelector('.file-card-top')?.insertBefore(preview, card.querySelector('.note-badges'));
+    }
 
     const previewBtn = card.querySelector('.preview-btn');
     if (previewBtn) previewBtn.addEventListener('click', () => openNotePreview(note));
@@ -2228,21 +2268,106 @@ function safeExternalUrl(value) {
     }
 }
 
-function getVideoEmbedUrl(value) {
+function getSocialVideoInfo(value) {
     const safeUrl = safeExternalUrl(value);
-    if (!safeUrl) return '';
+    if (!safeUrl) return { platform: '', isVideo: false, embedUrl: '', thumbnailUrl: '' };
     const url = new URL(safeUrl);
-    let videoId = '';
-    if (['youtu.be', 'www.youtu.be'].includes(url.hostname)) videoId = url.pathname.split('/').filter(Boolean)[0] || '';
-    if (['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtube-nocookie.com', 'www.youtube-nocookie.com'].includes(url.hostname)) {
-        videoId = url.searchParams.get('v') || url.pathname.match(/\/embed\/([^/]+)/)?.[1] || '';
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
+    const pathParts = url.pathname.split('/').filter(Boolean);
+    const result = { platform: '', isVideo: false, embedUrl: '', thumbnailUrl: '' };
+    const parent = encodeURIComponent(window.location.hostname || 'localhost');
+    const isHost = domain => host === domain || host.endsWith(`.${domain}`);
+
+    if (host === 'youtu.be' || isHost('youtube.com') || isHost('youtube-nocookie.com')) {
+        const id = host === 'youtu.be' ? pathParts[0] : (url.searchParams.get('v') || url.pathname.match(/\/(?:embed|shorts|live)\/([^/?]+)/)?.[1] || '');
+        if (/^[A-Za-z0-9_-]{6,20}$/.test(id)) return { platform: 'YouTube', isVideo: true, embedUrl: `https://www.youtube-nocookie.com/embed/${id}`, thumbnailUrl: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` };
+        return { ...result, platform: 'YouTube' };
     }
-    if (/^[A-Za-z0-9_-]{6,20}$/.test(videoId)) return `https://www.youtube-nocookie.com/embed/${videoId}`;
-    if (['vimeo.com', 'www.vimeo.com', 'player.vimeo.com'].includes(url.hostname)) {
-        const id = url.pathname.split('/').filter(Boolean).filter(part => /^\d+$/.test(part)).pop();
-        if (id) return `https://player.vimeo.com/video/${id}`;
+
+    if (isHost('vimeo.com')) {
+        const id = pathParts.find(part => /^\d+$/.test(part));
+        return { ...result, platform: 'Vimeo', isVideo: Boolean(id), embedUrl: id ? `https://player.vimeo.com/video/${id}` : '' };
     }
-    return '';
+
+    if (isHost('tiktok.com') || host === 'vm.tiktok.com' || host === 'vt.tiktok.com') {
+        const id = url.pathname.match(/\/video\/(\d+)/)?.[1] || url.pathname.match(/\/player\/v1\/(\d+)/)?.[1] || '';
+        return { ...result, platform: 'TikTok', isVideo: Boolean(id || host === 'vm.tiktok.com' || host === 'vt.tiktok.com'), embedUrl: id ? `https://www.tiktok.com/player/v1/${id}?controls=1` : '' };
+    }
+
+    if (isHost('instagram.com')) {
+        const match = url.pathname.match(/\/(reel|reels|p|tv)\/([^/]+)/);
+        const embedUrl = match ? `https://www.instagram.com/${match[1] === 'reels' ? 'reel' : match[1]}/${encodeURIComponent(match[2])}/embed/` : '';
+        return { ...result, platform: 'Instagram', isVideo: Boolean(match), embedUrl };
+    }
+
+    if (isHost('facebook.com') || host === 'fb.watch') {
+        const looksLikeVideo = /\/videos?\/|\/reel\/|\/watch|video\.php|\/share\/v\//i.test(url.pathname) || host === 'fb.watch';
+        const embedUrl = looksLikeVideo ? `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(safeUrl)}&show_text=false&width=560` : '';
+        return { ...result, platform: 'Facebook', isVideo: looksLikeVideo, embedUrl };
+    }
+
+    if (isHost('x.com') || isHost('twitter.com')) {
+        const looksLikePost = /\/status\/\d+/i.test(url.pathname);
+        return { ...result, platform: 'X', isVideo: looksLikePost, embedUrl: looksLikePost ? `https://platform.twitter.com/embed/Tweet.html?dnt=true&url=${encodeURIComponent(safeUrl)}` : '' };
+    }
+
+    if (isHost('threads.net')) {
+        const postPath = url.pathname.match(/\/@[^/]+\/post\/[^/]+/);
+        return { ...result, platform: 'Threads', isVideo: Boolean(postPath), embedUrl: postPath ? `https://www.threads.net${postPath[0]}/embed` : '' };
+    }
+
+    if (isHost('twitch.tv')) {
+        const clipSlug = host === 'clips.twitch.tv' ? pathParts[0] : (url.pathname.match(/\/(?:clip)\/([^/]+)/)?.[1] || url.searchParams.get('clip'));
+        const vodId = url.pathname.match(/\/videos\/(\d+)/)?.[1];
+        const channel = !clipSlug && !vodId && pathParts[0] && !['directory', 'downloads', 'p', 'settings'].includes(pathParts[0].toLowerCase()) ? pathParts[0] : '';
+        let embedUrl = '';
+        if (clipSlug) embedUrl = `https://clips.twitch.tv/embed?clip=${encodeURIComponent(clipSlug)}&parent=${parent}`;
+        else if (vodId) embedUrl = `https://player.twitch.tv/?video=v${vodId}&parent=${parent}&autoplay=false`;
+        else if (channel) embedUrl = `https://player.twitch.tv/?channel=${encodeURIComponent(channel)}&parent=${parent}&autoplay=false`;
+        return { ...result, platform: 'Twitch', isVideo: Boolean(embedUrl), embedUrl };
+    }
+
+    if (isHost('reddit.com')) {
+        const looksLikePost = /\/comments\/[a-z0-9]+/i.test(url.pathname);
+        return { ...result, platform: 'Reddit', isVideo: looksLikePost, embedUrl: looksLikePost ? `https://www.redditmedia.com${url.pathname}?embed=true` : '' };
+    }
+
+    if (isHost('pinterest.com')) {
+        const pinId = url.pathname.match(/\/pin\/(\d+)/)?.[1];
+        return { ...result, platform: 'Pinterest', isVideo: Boolean(pinId), embedUrl: pinId ? `https://assets.pinterest.com/ext/embed.html?id=${pinId}` : '' };
+    }
+
+    const directVideo = isDirectVideoUrl(safeUrl);
+    return { ...result, platform: directVideo ? 'Video' : '', isVideo: directVideo };
+}
+
+function getVideoEmbedUrl(value) {
+    return getSocialVideoInfo(value).embedUrl || '';
+}
+
+function mountSocialPlayer(container, note, sourceUrl, info = getSocialVideoInfo(sourceUrl)) {
+    if (info.embedUrl && !(info.platform === 'Twitch' && window.innerWidth < 400)) {
+        const frame = document.createElement('iframe');
+        frame.src = info.embedUrl;
+        frame.title = `${note.title || info.platform || 'Social'} video player`;
+        frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+        frame.allowFullscreen = true;
+        frame.referrerPolicy = 'strict-origin-when-cross-origin';
+        container.replaceChildren(frame);
+        return;
+    }
+    if (isDirectVideoUrl(sourceUrl)) {
+        const player = document.createElement('video');
+        player.src = sourceUrl;
+        player.controls = true;
+        player.playsInline = true;
+        player.preload = 'metadata';
+        player.autoplay = true;
+        container.replaceChildren(player);
+        player.play().catch(() => {});
+        return;
+    }
+    window.open(sourceUrl, '_blank', 'noopener,noreferrer');
 }
 
 function isDirectVideoUrl(value) {
@@ -2261,8 +2386,9 @@ function renderExternalResourcePreview(note, container, sourceUrl) {
     card.append(icon, title);
     if (context.textContent) card.appendChild(context);
 
-    const embedUrl = note.type === 'video' ? getVideoEmbedUrl(sourceUrl) : '';
-    if (embedUrl) {
+    const videoInfo = note.type === 'video' ? getSocialVideoInfo(sourceUrl) : null;
+    const embedUrl = videoInfo?.embedUrl || '';
+    if (embedUrl && !(videoInfo.platform === 'Twitch' && window.innerWidth < 400)) {
         const frame = document.createElement('iframe');
         frame.src = embedUrl;
         frame.title = `${note.title || 'Video'} player`;
@@ -2600,23 +2726,27 @@ async function loadAdminUsers() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
         const users = data.users || [];
+        const assignableRoles = ['user', 'student', 'teacher', 'moderator', 'admin'];
 
         adminUsersTableBody.innerHTML = '';
         users.forEach(u => {
             const tr = document.createElement('tr');
             tr.style.borderBottom = '1px solid var(--border)';
+            const userId = escapeHTML(u.id || u._id || '');
             tr.innerHTML = `
                 <td style="padding: 10px; font-weight: 600;">${escapeHTML(u.username)}</td>
                 <td style="padding: 10px;">${escapeHTML(u.email)}</td>
-                <td style="padding: 10px;"><span class="badge badge-course">${escapeHTML(u.role || 'user')}</span></td>
+                <td style="padding: 10px;"><select class="form-control admin-role-select" aria-label="Role for ${escapeHTML(u.username)}" data-user-id="${userId}">${assignableRoles.map(role => `<option value="${role}">${role[0].toUpperCase()}${role.slice(1)}</option>`).join('')}</select></td>
                 <td style="padding: 10px;">${escapeHTML(u.status || 'active')}</td>
                 <td style="padding: 10px;">
-                    <button class="btn btn-outline btn-sm toggle-role-btn" data-id="${u.id}">Toggle Role</button>
-                    <button class="btn btn-danger-outline btn-sm delete-user-btn" data-id="${u.id}">Delete</button>
+                    <button class="btn btn-outline btn-sm save-role-btn" data-id="${userId}">Save role</button>
+                    <button class="btn btn-danger-outline btn-sm delete-user-btn" data-id="${userId}">Delete</button>
                 </td>
             `;
-            tr.querySelector('.toggle-role-btn').addEventListener('click', () => toggleUserRole(u.id, u.role === 'admin' ? 'user' : 'admin'));
-            tr.querySelector('.delete-user-btn').addEventListener('click', () => deleteAdminUser(u.id));
+            const roleSelect = tr.querySelector('.admin-role-select');
+            roleSelect.value = assignableRoles.includes(u.role) ? u.role : 'user';
+            tr.querySelector('.save-role-btn').addEventListener('click', () => toggleUserRole(userId, roleSelect.value));
+            tr.querySelector('.delete-user-btn').addEventListener('click', () => deleteAdminUser(userId));
             adminUsersTableBody.appendChild(tr);
         });
     } catch (e) {
@@ -2633,10 +2763,10 @@ async function toggleUserRole(userId, newRole) {
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.message || `HTTP ${response.status}`);
-        showNotification(`Role updated to ${newRole}`);
+        showNotification(`Role updated to ${newRole}.`);
         loadAdminUsers();
     } catch (e) {
-        showNotification('Failed to update user role', true);
+        showNotification(e.message || 'Failed to update user role.', true);
     }
 }
 

@@ -20,6 +20,8 @@ For admin login, set `ADMIN_USERNAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in th
 
 The project guide assistant has built-in MyNotes help and works without an AI key. To enable generated answers, set `OPENAI_API_KEY` on the **backend only**; optionally set `OPENAI_MODEL` there as well. Uploaded documents are not sent to the assistant. Students need to sign in before uploading files or adding video/website resources; each student can edit/delete their own resources, and admins can moderate all resources.
 
+The video resource mode recognizes YouTube, TikTok, Instagram, Facebook, X, Threads, Vimeo, Twitch, Reddit, Pinterest, and direct video URLs. Cards show a provider preview first and load embeds only when a viewer taps Play; YouTube thumbnails are fetched from YouTube's public thumbnail URLs. Private posts and providers that block embedding open on their source site instead. The admin user panel can assign `user`, `student`, `teacher`, `moderator`, or `admin` roles.
+
 If you use Firebase Hosting instead, `firebase.json` now publishes only `frontend/`. Set `MYNOTES_API_URL` to the public backend origin in the build environment and run:
 
 ```sh

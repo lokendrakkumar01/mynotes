@@ -17,7 +17,7 @@ const userSchema = new mongoose.Schema({
     email: { type: String, required: true, unique: true, index: true },
     password: { type: String, required: true },
     profileImage: { type: String, default: null },
-    role: { type: String, enum: ['user', 'admin'], default: 'user', index: true },
+    role: { type: String, enum: ['user', 'student', 'teacher', 'moderator', 'admin'], default: 'user', index: true },
     status: { type: String, enum: ['active', 'suspended'], default: 'active' },
     bookmarks: [{ type: String }],
     createdAt: { type: Date, default: Date.now }
@@ -338,6 +338,8 @@ const db = {
         if (user) {
             user.role = role;
             writeLocalData(data);
+            const { password, ...safeUser } = user;
+            return safeUser;
         }
         return user;
     },

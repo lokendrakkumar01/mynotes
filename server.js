@@ -549,7 +549,7 @@ function builtInGuideReply(question) {
         return 'Notes add karne ke liye **Upload Notes** kholen, education level, class/branch, semester aur subject select karein, phir title aur file add karein. File name mein course, branch, semester aur subject automatically prefix hote hain; upload ke baad owner/Admin ise edit kar sakte hain.';
     }
     if (/video|youtube|vimeo|website|link/.test(text)) {
-        return 'Upload Notes section mein **Add video** ya **Add website** mode chun kar URL, course details aur title bhar dein. Resource library mein course/subject tags ke saath dikhega; video preview aur website open action available hai.';
+        return 'Upload Notes section mein **Add video** ya **Add website** mode chun kar URL, course details aur title bhar dein. YouTube, TikTok, Instagram, Facebook, X, Threads, Vimeo, Twitch, Reddit aur direct video links ke liye in-app preview available hai where the provider allows embedding. Card par Play dabane se player khulta hai; private/restricted posts source site par khulenge.';
     }
     if (/preview|watch|view/.test(text)) {
         return 'Kisi card par **Preview/Watch** dabayein. Document preview ke liye sign-in chahiye; YouTube/Vimeo videos player mein khulte hain, aur websites safe new tab mein open hoti hain.';
@@ -1060,10 +1060,21 @@ app.get('/api/admin/users', authenticateToken, requireAdmin, async (req, res) =>
 app.put('/api/admin/users/:id/role', authenticateToken, requireAdmin, async (req, res) => {
     try {
         const { role } = req.body;
-        if (!['user', 'admin'].includes(role)) {
-            return res.status(400).json({ success: false, message: 'Invalid role' });
+        const allowedRoles = ['user', 'student', 'teacher', 'moderator', 'admin'];
+        if (!allowedRoles.includes(role)) {
+            return res.status(400).json({ success: false, message: `Role must be one of: ${allowedRoles.join(', ')}.` });
+        }
+        if (String(req.user.id) === String(req.params.id) && role !== 'admin') {
+            return res.status(400).json({ success: false, message: 'You cannot remove your own admin access.' });
+        }
+        const targetUser = await db.getUserById(req.params.id);
+        if (!targetUser) return res.status(404).json({ success: false, message: 'User not found.' });
+        if (targetUser.role === 'admin' && role !== 'admin') {
+            const adminCount = (await db.getAllUsers()).filter(user => user.role === 'admin').length;
+            if (adminCount <= 1) return res.status(400).json({ success: false, message: 'At least one admin account must remain.' });
         }
         const updated = await db.updateUserRole(req.params.id, role);
+        if (!updated) return res.status(404).json({ success: false, message: 'User not found.' });
         res.json({ success: true, message: 'User role updated', user: updated });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Error updating user role' });
